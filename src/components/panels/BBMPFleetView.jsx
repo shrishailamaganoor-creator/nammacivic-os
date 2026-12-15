@@ -39,6 +39,7 @@ import KannadaVoiceWidget, {
   speakCivicConfirmation,
 } from '../KannadaVoiceWidget';
 import QrScannerModal from '../QrScannerModal';
+import { tr } from '../../utils/i18n';
 
 const MIXED_REASON_TAGS = [
   'Hazardous/Sanitary Mixed',
@@ -65,6 +66,7 @@ export default function BBMPFleetView() {
     searchQuery,
     filterByMapBounds,
     mapViewportBounds,
+    langMode,
   } = useCivic();
 
   const [isDashcamOpen, setIsDashcamOpen] = useState(false);
@@ -439,11 +441,11 @@ export default function BBMPFleetView() {
       {/* Header */}
       <div className="flex items-start justify-between gap-2 pb-3">
         <div>
-          <h1 className="text-base font-medium text-[#202124]">
-            BBMP Fleet &amp; Workers
+          <h1 className="text-base font-medium leading-snug text-[#202124]">
+            {tr('fleet_title', langMode)}
           </h1>
-          <p className="text-xs text-[#70757A]">
-            360° edge dashcam, route TSP &amp; Before → After proof-of-work
+          <p className="text-xs leading-snug text-[#70757A]">
+            {tr('fleet_subtitle', langMode)}
           </p>
         </div>
         <span
@@ -688,8 +690,8 @@ export default function BBMPFleetView() {
                 onClick={handleOptimizeRoute}
                 className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#1A73E8] px-4 py-2 text-xs font-medium text-white shadow-xs transition-colors hover:bg-[#1557B0]"
               >
-                <Route className="h-3.5 w-3.5" aria-hidden="true" />
-                Optimize Shortest Collection Route
+                <Route className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{tr('fleet_optimizeBtn', langMode)}</span>
               </button>
               {optimizedRoute && (
                 <button
@@ -828,12 +830,12 @@ export default function BBMPFleetView() {
       {/* 3. SLIDE-OVER GOOGLE SIDEBAR TICKET RESOLUTION DRAWER */}
       {activeResolutionTicket && (
         <div
-          className="fixed top-[104px] right-2 bottom-2 left-2 z-30 flex flex-col overflow-y-auto rounded-2xl border border-[#DADCE0] bg-white p-4 text-[#202124] shadow-[0_6px_24px_rgba(60,64,67,0.28)] lg:top-0 lg:right-auto lg:bottom-0 lg:left-0 lg:w-[408px] lg:rounded-none lg:border-y-0 lg:border-l-0 lg:border-r"
+          className="fixed top-[104px] right-2 bottom-2 left-2 z-30 flex flex-col overflow-x-hidden overflow-y-auto rounded-2xl border border-[#DADCE0] bg-white p-4 text-[#202124] shadow-[0_6px_24px_rgba(60,64,67,0.28)] lg:top-0 lg:right-auto lg:bottom-0 lg:left-0 lg:w-[408px] lg:rounded-none lg:border-y-0 lg:border-l-0 lg:border-r"
           role="dialog"
           aria-modal="false"
           aria-labelledby="worker-resolution-drawer-title"
         >
-          <div className="flex w-full flex-col">
+          <div className="flex w-full min-w-0 max-w-full flex-col">
             <div className="flex items-start justify-between gap-2 border-b border-black/[0.06] pb-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
@@ -940,24 +942,24 @@ export default function BBMPFleetView() {
                     />
                     Step 2 · Before → After Proof Uploader
                   </span>
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="grid grid-cols-2 gap-1.5">
                     <button
                       type="button"
                       onClick={() => setIsWorkerCameraOpen(true)}
-                      className="inline-flex items-center gap-1 rounded-full bg-[#1A73E8] px-3 py-1 text-[10px] font-semibold text-white shadow-2xs hover:bg-[#1557B0]"
+                      className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl bg-[#1A73E8] px-2.5 py-1.5 text-center text-[10px] font-semibold leading-snug text-white shadow-2xs hover:bg-[#1557B0]"
                     >
-                      <Camera className="h-3 w-3" aria-hidden="true" />
-                      Use Live Camera
+                      <Camera className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>{tr('drawer_useLiveCam', langMode)}</span>
                     </button>
                     <label
                       htmlFor="worker-after-upload"
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-black/15 bg-white px-2.5 py-1 text-[10px] font-medium text-[#0A0A0A] hover:bg-[#F5F5F3]"
+                      className="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1 rounded-xl border border-black/15 bg-white px-2.5 py-1.5 text-center text-[10px] font-medium leading-snug text-[#0A0A0A] hover:bg-[#F5F5F3]"
                     >
                       <Upload
-                        className="h-3 w-3 text-[#059669]"
+                        className="h-3 w-3 shrink-0 text-[#059669]"
                         aria-hidden="true"
                       />
-                      Upload After
+                      <span>{tr('drawer_uploadFile', langMode)}</span>
                     </label>
                     <input
                       id="worker-after-upload"
@@ -969,7 +971,7 @@ export default function BBMPFleetView() {
                     <button
                       type="button"
                       onClick={handleSampleCleanPhoto}
-                      className="rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                      className="col-span-2 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-center text-[10px] font-semibold text-emerald-800 hover:bg-emerald-100"
                     >
                       Use Verified Clean Street Sample
                     </button>
@@ -1120,11 +1122,11 @@ export default function BBMPFleetView() {
                   }`}
                 >
                   {canVerifyAndClean ? (
-                    <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Unlock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   ) : (
-                    <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   )}
-                  Verify &amp; Mark Cleaned
+                  <span>{tr('fleet_verifyCleaned', langMode)}</span>
                 </button>
               </section>
 

@@ -16,6 +16,7 @@ import {
   Users,
 } from 'lucide-react';
 import { useCivic } from '../../context/CivicContext';
+import { tr } from '../../utils/i18n';
 import { computeWardResourceForecast } from '../../utils/spatial';
 import { BottleneckImpactChart } from '../CivicCharts';
 
@@ -58,6 +59,7 @@ export default function GovtCommandView() {
     setSelectedEntity,
     focusMap,
     setMobileView,
+    langMode,
   } = useCivic();
 
   const [popGrowthPct, setPopGrowthPct] = useState(12);
@@ -117,11 +119,11 @@ export default function GovtCommandView() {
       <div className="pb-3.5 space-y-2.5">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h1 className="text-base font-medium text-[#202124]">
-              Govt Command
+            <h1 className="text-base font-medium leading-snug text-[#202124]">
+              {tr('command_title', langMode)}
             </h1>
-            <p className="text-xs text-[#70757A]">
-              DBSCAN bins, workforce deficit simulator &amp; road-cut moratorium
+            <p className="text-xs leading-snug text-[#70757A]">
+              {tr('command_subtitle', langMode)}
             </p>
           </div>
           <span className="font-mono-data rounded-full bg-[#E8F0FE] px-2.5 py-0.5 text-[10px] font-medium text-[#1967D2]">
@@ -508,9 +510,9 @@ export default function GovtCommandView() {
       <section className="space-y-2.5 rounded-xl border border-black/[0.06] bg-[#F7F7F5] p-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
-            <Globe2 className="h-3.5 w-3.5 text-[#059669]" aria-hidden="true" />
+            <Globe2 className="h-3.5 w-3.5 shrink-0 text-[#059669]" aria-hidden="true" />
             <h2 className="text-xs font-semibold text-[#0A0A0A]">
-              3 Cited Playbooks for Human Officer Approval
+              {tr('command_playbooks', langMode)}
             </h2>
           </div>
           <span className="font-mono-data text-[10px] font-semibold text-[#059669]">

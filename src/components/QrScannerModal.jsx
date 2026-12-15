@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, QrCode, ScanLine, ShieldCheck, X } from 'lucide-react';
+import { useCivic } from '../context/CivicContext';
+import { tr } from '../utils/i18n';
 
 export const QR_ASSET_PRESETS = [
   {
@@ -114,6 +116,7 @@ export default function QrScannerModal({
   onScanComplete,
   onClose,
 }) {
+  const { langMode } = useCivic();
   const canvasRef = useRef(null);
   const [manualPresetId, setManualPresetId] = useState(null);
 
@@ -173,8 +176,8 @@ export default function QrScannerModal({
                 className="text-sm font-semibold text-[#202124]"
               >
                 {mode === 'WORKER'
-                  ? 'Verify Physical Bin QR Presence'
-                  : 'Scan Bin / Tipper QR Code'}
+                  ? tr('qr_titleWorker', langMode)
+                  : tr('qr_titleCitizen', langMode)}
               </h2>
               <div className="text-[11px] text-[#70757A]">
                 {mode === 'WORKER'
@@ -258,8 +261,8 @@ export default function QrScannerModal({
             <ScanLine className="h-4 w-4" aria-hidden="true" />
             <span>
               {mode === 'WORKER'
-                ? 'Simulate Physical QR Scan & Verify Presence'
-                : 'Simulate Physical QR Scan'}
+                ? tr('qr_simWorker', langMode)
+                : tr('qr_simCitizen', langMode)}
             </span>
             <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
           </button>

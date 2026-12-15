@@ -29,6 +29,7 @@ import {
   buildWhatsAppShareHref,
   copyTextToClipboard,
 } from '../../utils/whatsappShare';
+import { tr } from '../../utils/i18n';
 import { StarRatingBar } from '../CivicCharts';
 
 export default function PublicAuditView() {
@@ -47,6 +48,7 @@ export default function PublicAuditView() {
     filterByMapBounds,
     mapViewportBounds,
     openCouncillorMailer,
+    langMode,
   } = useCivic();
 
   const [manualAuditId, setManualAuditId] = useState(null);
@@ -183,11 +185,11 @@ export default function PublicAuditView() {
       {/* Header */}
       <div className="flex items-start justify-between gap-2 pb-3">
         <div>
-          <h1 className="text-base font-medium text-[#202124]">
-            Public Audit (Open)
+          <h1 className="text-base font-medium leading-snug text-[#202124]">
+            {tr('audit_title', langMode)}
           </h1>
-          <p className="text-xs text-[#70757A]">
-            Zero-login visual proof ledger, ward ratings &amp; GPS payout audit
+          <p className="text-xs leading-snug text-[#70757A]">
+            {tr('audit_subtitle', langMode)}
           </p>
         </div>
         <div className="flex items-center gap-1.5">
@@ -369,8 +371,8 @@ export default function PublicAuditView() {
               rel="noopener noreferrer"
               className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/80 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
             >
-              <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Share on WhatsApp</span>
+              <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{tr('citizen_shareWa', langMode)}</span>
             </a>
             <button
               type="button"
@@ -441,8 +443,8 @@ export default function PublicAuditView() {
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 text-[11px] font-medium text-emerald-800 hover:bg-emerald-100"
                       >
-                        <MessageCircle className="h-3 w-3" aria-hidden="true" />
-                        <span>Share on WhatsApp</span>
+                        <MessageCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span>{tr('citizen_shareWa', langMode)}</span>
                       </a>
                       <button
                         type="button"

@@ -1,5 +1,6 @@
 import {
   Activity,
+  Languages,
   Map as MapIcon,
   PanelLeft,
   Radio,
@@ -12,14 +13,24 @@ import {
   X,
 } from 'lucide-react';
 import { ROLES, useCivic } from '../context/CivicContext';
+import { LANG_MODES, tr, trPair } from '../utils/i18n';
 
-const SHORT_ROLE_LABELS = {
-  CITIZEN: 'Citizen',
-  FLEET: 'BBMP Fleet',
-  AUDIT: 'Public Audit',
-  COMMAND: 'Govt Command',
-  ANALYST: 'Data Analyst',
-};
+function getRolePillLabel(roleId, langMode) {
+  switch (roleId) {
+    case 'CITIZEN':
+      return trPair('Citizen', 'ನಾಗರಿಕ', langMode);
+    case 'FLEET':
+      return trPair('BBMP Fleet', 'ಫ್ಲೀಟ್', langMode);
+    case 'AUDIT':
+      return trPair('Public Audit', 'ತಪಾಸಣೆ', langMode);
+    case 'COMMAND':
+      return trPair('Govt Command', 'ಕಮಾಂಡ್', langMode);
+    case 'ANALYST':
+      return trPair('Data Analyst', 'ವಿಶ್ಲೇಷಕ', langMode);
+    default:
+      return roleId;
+  }
+}
 
 /**
  * Google Maps-style floating top pill strip (desktop right of sidebar; mobile floating search bar + horizontal chips).
@@ -41,6 +52,8 @@ export default function Navbar() {
     simulatedOffline,
     toggleSimulatedOffline,
     offlineQueue,
+    langMode,
+    setLangMode,
   } = useCivic();
 
   return (
@@ -67,7 +80,7 @@ export default function Navbar() {
                 }`}
               >
                 <span className="whitespace-nowrap">
-                  {SHORT_ROLE_LABELS[role.id] || role.label}
+                  {getRolePillLabel(role.id, langMode)}
                 </span>
                 <kbd
                   className={`font-mono-data hidden rounded px-1 text-[9px] 2xl:inline-block ${
@@ -83,7 +96,34 @@ export default function Navbar() {
           })}
         </nav>
 
-        <div className="pointer-events-auto flex items-center gap-1.5">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
+          {/* Global Language Switcher: EN + ಕನ್ನಡ | EN | ಕನ್ನಡ */}
+          <div
+            className="inline-flex items-center gap-0.5 rounded-full bg-white p-0.5 shadow-[0_1px_3px_rgba(60,64,67,0.3)]"
+            role="group"
+            aria-label="Language switcher / ಭಾಷೆ ಆಯ್ಕೆ"
+          >
+            <Languages className="ml-1.5 h-3.5 w-3.5 text-[#1A73E8]" aria-hidden="true" />
+            {LANG_MODES.map((m) => {
+              const active = langMode === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setLangMode(m.id)}
+                  aria-pressed={active}
+                  className={`rounded-full px-2 py-1 text-[10px] font-semibold transition-colors ${
+                    active
+                      ? 'bg-[#1A73E8] text-white'
+                      : 'text-[#3C4043] hover:bg-[#F1F3F4]'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              );
+            })}
+          </div>
+
           <button
             type="button"
             role="switch"
@@ -105,8 +145,8 @@ export default function Navbar() {
               {effectiveOnline
                 ? offlineQueue.length > 0
                   ? `Syncing (${offlineQueue.length})`
-                  : 'Online'
-                : `Offline${offlineQueue.length > 0 ? ` · Q:${offlineQueue.length}` : ''}`}
+                  : tr('nav_online', langMode)
+                : `${tr('nav_offline', langMode)}${offlineQueue.length > 0 ? ` · Q:${offlineQueue.length}` : ''}`}
             </span>
           </button>
 
@@ -127,8 +167,8 @@ export default function Navbar() {
             ) : (
               <Activity className="h-3.5 w-3.5 text-[#5F6368]" />
             )}
-            <span className="hidden xl:inline">Live Stream</span>
-            <span className="xl:hidden">Live</span>
+            <span className="hidden xl:inline">{tr('nav_liveStream', langMode)}</span>
+            <span className="xl:hidden">{tr('nav_liveShort', langMode)}</span>
           </button>
 
           <button
@@ -138,7 +178,7 @@ export default function Navbar() {
             className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-2 text-xs font-medium text-[#202124] shadow-[0_1px_3px_rgba(60,64,67,0.3)] transition-colors hover:bg-[#F8F9FA]"
           >
             <RotateCcw className="h-3.5 w-3.5 text-[#5F6368]" />
-            <span className="hidden xl:inline">Reset</span>
+            <span className="hidden xl:inline">{tr('nav_reset', langMode)}</span>
           </button>
 
           <button
@@ -152,7 +192,7 @@ export default function Navbar() {
           >
             <UserCheck className="h-3.5 w-3.5" />
             <span className="max-w-[116px] truncate">
-              {authSession ? authSession.name : 'Sign in'}
+              {authSession ? authSession.name : tr('nav_signIn', langMode)}
             </span>
           </button>
         </div>
@@ -173,7 +213,7 @@ export default function Navbar() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search wards, streets, #NC..."
+              placeholder={tr('nav_searchPlaceholder', langMode)}
               aria-label="Search Bengaluru wards, streets, or report IDs"
               className="w-full bg-transparent text-xs text-[#202124] placeholder:text-[#70757A] focus:outline-none"
             />
@@ -253,6 +293,29 @@ export default function Navbar() {
         </div>
 
         <div className="flex items-center gap-1.5">
+          <div
+            className="inline-flex shrink-0 items-center rounded-full border border-[#DADCE0] bg-white p-0.5 shadow-[0_1px_3px_rgba(60,64,67,0.22)]"
+            role="group"
+            aria-label="Mobile language switcher"
+          >
+            {LANG_MODES.map((m) => {
+              const active = langMode === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setLangMode(m.id)}
+                  aria-pressed={active}
+                  className={`rounded-full px-2 py-1 text-[10px] font-semibold ${
+                    active ? 'bg-[#1A73E8] text-white' : 'text-[#3C4043]'
+                  }`}
+                >
+                  {m.id === 'BILINGUAL' ? 'EN+ಕ' : m.label}
+                </button>
+              );
+            })}
+          </div>
+
           <div className="no-scrollbar flex flex-1 items-center gap-1.5 overflow-x-auto py-0.5">
             {ROLES.map((role) => {
               const isActive = activeRole === role.id;
@@ -270,7 +333,7 @@ export default function Navbar() {
                       : 'bg-white text-[#202124]'
                   }`}
                 >
-                  {SHORT_ROLE_LABELS[role.id] || role.label}
+                  {getRolePillLabel(role.id, langMode)}
                 </button>
               );
             })}
@@ -286,12 +349,12 @@ export default function Navbar() {
             {mobileView === 'MAP' ? (
               <>
                 <PanelLeft className="h-3.5 w-3.5" />
-                <span>List</span>
+                <span>{tr('nav_list', langMode)}</span>
               </>
             ) : (
               <>
                 <MapIcon className="h-3.5 w-3.5" />
-                <span>Map</span>
+                <span>{tr('nav_map', langMode)}</span>
               </>
             )}
           </button>

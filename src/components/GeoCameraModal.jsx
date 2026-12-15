@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Camera,
   Check,
@@ -6,10 +6,14 @@ import {
   MapPin,
   RefreshCw,
   ShieldCheck,
+  Smartphone,
+  SwitchCamera,
   Video,
   VideoOff,
   X,
 } from 'lucide-react';
+import { useCivic } from '../context/CivicContext';
+import { tr } from '../utils/i18n';
 
 function formatIstDateTime(date = new Date()) {
   const day = new Intl.DateTimeFormat('en-IN', {
@@ -72,37 +76,37 @@ function computeCanvasPerceptualHash(sourceCanvas) {
   return `phash:${hex}`;
 }
 
-function drawSimulatedStreetScene(ctx, w, h, { mode, wardName, streetName, frameTick }) {
+function drawSimulatedStreetScene(
+  ctx,
+  w,
+  h,
+  { mode, wardName, streetName, frameTick },
+) {
   const isWorkerClean = mode === 'WORKER';
 
-  // Sky / Ambient Urban Daylight Backdrop
   const skyGrad = ctx.createLinearGradient(0, 0, 0, h * 0.58);
   skyGrad.addColorStop(0, '#CBD5E1');
   skyGrad.addColorStop(1, '#E2E8F0');
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle Bengaluru Avenue Buildings & Trees
   ctx.fillStyle = '#94A3B8';
   ctx.fillRect(w * 0.04, h * 0.16, w * 0.22, h * 0.36);
   ctx.fillRect(w * 0.72, h * 0.12, w * 0.24, h * 0.4);
   ctx.fillStyle = '#64748B';
   ctx.fillRect(w * 0.3, h * 0.22, w * 0.18, h * 0.3);
 
-  // Canopy Foliage
   ctx.fillStyle = '#15803D';
   ctx.beginPath();
   ctx.arc(w * 0.56, h * 0.28, w * 0.11, 0, Math.PI * 2);
   ctx.arc(w * 0.65, h * 0.31, w * 0.08, 0, Math.PI * 2);
   ctx.fill();
 
-  // Asphalt Street & Concrete Curb
   ctx.fillStyle = '#475569';
   ctx.fillRect(0, h * 0.52, w, h * 0.48);
   ctx.fillStyle = '#94A3B8';
   ctx.fillRect(0, h * 0.5, w, h * 0.05);
 
-  // Dashed lane markings
   ctx.strokeStyle = '#F8FAFC';
   ctx.lineWidth = Math.max(2, w * 0.004);
   ctx.setLineDash([18, 14]);
@@ -113,7 +117,6 @@ function drawSimulatedStreetScene(ctx, w, h, { mode, wardName, streetName, frame
   ctx.setLineDash([]);
 
   if (isWorkerClean) {
-    // Clean swept curbside + twin Wet/Dry municipal bins
     ctx.fillStyle = '#059669';
     ctx.fillRect(w * 0.14, h * 0.38, w * 0.09, h * 0.16);
     ctx.fillStyle = '#1A73E8';
@@ -123,7 +126,6 @@ function drawSimulatedStreetScene(ctx, w, h, { mode, wardName, streetName, frame
     ctx.fillText('WET', w * 0.162, h * 0.47);
     ctx.fillText('DRY', w * 0.272, h * 0.47);
 
-    // Swept clean verification highlight on pavement
     ctx.strokeStyle = 'rgba(16, 185, 129, 0.85)';
     ctx.lineWidth = 2.5;
     ctx.strokeRect(w * 0.44, h * 0.53, w * 0.42, h * 0.17);
@@ -133,7 +135,6 @@ function drawSimulatedStreetScene(ctx, w, h, { mode, wardName, streetName, frame
     ctx.font = `700 ${Math.round(w * 0.017)}px monospace`;
     ctx.fillText('CURBSIDE SWEPT & VERIFIED', w * 0.455, h * 0.514);
   } else {
-    // Overflowing roadside bin & blackspot waste bags
     ctx.fillStyle = '#B45309';
     ctx.fillRect(w * 0.18, h * 0.39, w * 0.12, h * 0.15);
     ctx.fillStyle = '#DC2626';
@@ -149,7 +150,6 @@ function drawSimulatedStreetScene(ctx, w, h, { mode, wardName, streetName, frame
     ctx.ellipse(w * 0.38, h * 0.6, w * 0.06, h * 0.035, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Detection Reticle Box
     ctx.strokeStyle = 'rgba(239, 68, 68, 0.9)';
     ctx.lineWidth = 2.5;
     ctx.strokeRect(w * 0.3, h * 0.5, w * 0.36, h * 0.15);
@@ -160,7 +160,6 @@ function drawSimulatedStreetScene(ctx, w, h, { mode, wardName, streetName, frame
     ctx.fillText('BLACKSPOT TARGET LOCKED', w * 0.312, h * 0.484);
   }
 
-  // Subtle camera reticle + live scan pulse
   const pulseAlpha = 0.45 + 0.35 * Math.sin(frameTick * 0.25);
   ctx.strokeStyle = `rgba(255, 255, 255, ${pulseAlpha.toFixed(2)})`;
   ctx.lineWidth = 1.5;
@@ -171,8 +170,7 @@ function drawSimulatedStreetScene(ctx, w, h, { mode, wardName, streetName, frame
   ctx.lineTo(w * 0.5, h * 0.45 + 14);
   ctx.stroke();
 
-  // Top-left subtle lens tag
-  ctx.fillStyle = 'rgba(10, 10, 10, 0.7)';
+  ctx.fillStyle = 'rgba(10, 10, 10, 0.72)';
   ctx.fillRect(w * 0.025, h * 0.035, w * 0.56, h * 0.065);
   ctx.fillStyle = '#E2E8F0';
   ctx.font = `600 ${Math.round(w * 0.017)}px monospace`;
@@ -187,7 +185,18 @@ function burnWatermarkOntoCanvas(
   ctx,
   width,
   height,
-  { lat, lng, accuracyMeters, gpsSource, wardName, wardNumber, streetName, timestampStr, roleTag, evidenceId },
+  {
+    lat,
+    lng,
+    accuracyMeters,
+    gpsSource,
+    wardName,
+    wardNumber,
+    streetName,
+    timestampStr,
+    roleTag,
+    evidenceId,
+  },
 ) {
   const stripHeight = Math.max(82, Math.round(height * 0.22));
   const y0 = height - stripHeight;
@@ -195,7 +204,6 @@ function burnWatermarkOntoCanvas(
   ctx.fillStyle = 'rgba(10, 10, 10, 0.82)';
   ctx.fillRect(0, y0, width, stripHeight);
 
-  // Top hairline accent
   ctx.fillStyle = roleTag.includes('BBMP') ? '#10B981' : '#3B82F6';
   ctx.fillRect(0, y0, width, 3);
 
@@ -203,7 +211,6 @@ function burnWatermarkOntoCanvas(
   const titleSize = Math.max(12, Math.round(width * 0.023));
   const metaSize = Math.max(11, Math.round(width * 0.019));
 
-  // Left block: Role tag, Ward & Street, GPS coordinates
   ctx.fillStyle = roleTag.includes('BBMP') ? '#6EE7B7' : '#93C5FD';
   ctx.font = `700 ${titleSize}px "JetBrains Mono", monospace`;
   ctx.fillText(roleTag, padX, y0 + Math.round(stripHeight * 0.27));
@@ -228,7 +235,6 @@ function burnWatermarkOntoCanvas(
     y0 + Math.round(stripHeight * 0.83),
   );
 
-  // Right block: Evidence ID + Live IST Timestamp
   ctx.textAlign = 'right';
   ctx.fillStyle = '#FDE68A';
   ctx.font = `700 ${titleSize}px "JetBrains Mono", monospace`;
@@ -259,11 +265,13 @@ export default function GeoCameraModal({
   onCaptureConfirm,
   onClose,
 }) {
+  const { langMode } = useCivic();
   const videoRef = useRef(null);
   const simCanvasRef = useRef(null);
   const streamRef = useRef(null);
 
   const [cameraMode, setCameraMode] = useState('INITIALIZING'); // 'LIVE_VIDEO' | 'SIMULATED' | 'INITIALIZING'
+  const [facingMode, setFacingMode] = useState('environment');
   const [cameraNotice, setCameraNotice] = useState(null);
   const [liveGps, setLiveGps] = useState({
     lat: fallbackLat,
@@ -274,12 +282,18 @@ export default function GeoCameraModal({
   const [nowTick, setNowTick] = useState(() => new Date());
   const [capturedPreview, setCapturedPreview] = useState(null);
 
-  const roleTag =
+  const roleTagCanvas =
     mode === 'WORKER'
       ? 'BBMP VERIFIED CLEAN PROOF'
       : 'CITIZEN EVIDENCE CAPTURE';
 
-  // Close on Escape key
+  const stopStream = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
     if (!isOpen) return undefined;
     const onEsc = (e) => {
@@ -289,7 +303,6 @@ export default function GeoCameraModal({
     return () => window.removeEventListener('keydown', onEsc);
   }, [isOpen, onClose]);
 
-  // Live ticking IST clock (1s interval)
   useEffect(() => {
     if (!isOpen) return undefined;
     const timer = window.setInterval(() => {
@@ -298,19 +311,12 @@ export default function GeoCameraModal({
     return () => window.clearInterval(timer);
   }, [isOpen]);
 
-  // Acquire live camera stream + geolocation on open
+  // Acquire live camera stream + geolocation on open or facing change
   useEffect(() => {
     if (!isOpen) return undefined;
     let cancelled = false;
+    let frameTimeout = null;
 
-    const stopStream = () => {
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((track) => track.stop());
-        streamRef.current = null;
-      }
-    };
-
-    // Start Geolocation probe
     if (typeof navigator !== 'undefined' && navigator.geolocation?.getCurrentPosition) {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
@@ -335,21 +341,24 @@ export default function GeoCameraModal({
       );
     }
 
-    // Start Back-Facing Camera probe
     const startCamera = async () => {
+      stopStream();
       if (
         typeof navigator === 'undefined' ||
         !navigator.mediaDevices?.getUserMedia
       ) {
         if (!cancelled) {
           setCameraMode('SIMULATED');
-          setCameraNotice('Simulated Field Camera Viewfinder active (device camera unavailable).');
+          setCameraNotice(
+            'Browser camera unavailable — use Simulated Viewfinder or Open Phone Camera App.',
+          );
         }
         return;
       }
+
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' } },
+          video: { facingMode: { ideal: facingMode } },
           audio: false,
         });
         if (cancelled) {
@@ -357,17 +366,30 @@ export default function GeoCameraModal({
           return;
         }
         streamRef.current = stream;
-        setCameraMode('LIVE_VIDEO');
-        setCameraNotice(null);
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
           videoRef.current.play?.().catch(() => {});
         }
+        setCameraMode('LIVE_VIDEO');
+        setCameraNotice(null);
+
+        // Guard against streams that resolve with 0x0 / blank frames
+        frameTimeout = window.setTimeout(() => {
+          if (cancelled) return;
+          const v = videoRef.current;
+          if (!v || v.videoWidth === 0 || v.readyState < 2) {
+            stopStream();
+            setCameraMode('SIMULATED');
+            setCameraNotice(
+              'Live stream returned blank frames — switched to Simulated Viewfinder (or use Phone Camera App).',
+            );
+          }
+        }, 2200);
       } catch {
         if (!cancelled) {
           setCameraMode('SIMULATED');
           setCameraNotice(
-            'Webcam/permission unavailable — Simulated Field Camera Viewfinder ready.',
+            'Camera permission unavailable — use Simulated Viewfinder or Open Phone Camera App.',
           );
         }
       }
@@ -377,11 +399,12 @@ export default function GeoCameraModal({
 
     return () => {
       cancelled = true;
+      if (frameTimeout) window.clearTimeout(frameTimeout);
       stopStream();
     };
-  }, [isOpen, fallbackLat, fallbackLng]);
+  }, [isOpen, facingMode, fallbackLat, fallbackLng, stopStream]);
 
-  // Animate Simulated Field Camera Viewfinder when in SIMULATED or INITIALIZING mode
+  // Animate Simulated Field Camera Viewfinder while initializing or in SIMULATED mode
   useEffect(() => {
     if (!isOpen || cameraMode === 'LIVE_VIDEO' || capturedPreview) {
       return undefined;
@@ -409,11 +432,49 @@ export default function GeoCameraModal({
 
   const liveClockStr = formatIstDateTime(nowTick);
 
+  const exportWatermarkedFromCanvas = (offscreen, labelPrefix = 'live') => {
+    const captureDate = new Date();
+    const timestampStr = formatIstDateTime(captureDate);
+    const evidenceId = generateEvidenceId(wardNumber);
+    const ctx = offscreen.getContext('2d');
+
+    burnWatermarkOntoCanvas(ctx, offscreen.width, offscreen.height, {
+      lat: liveGps.lat,
+      lng: liveGps.lng,
+      accuracyMeters: liveGps.accuracyMeters,
+      gpsSource: liveGps.source,
+      wardName,
+      wardNumber,
+      streetName,
+      timestampStr,
+      roleTag: roleTagCanvas,
+      evidenceId,
+    });
+
+    const photoUrl = offscreen.toDataURL('image/jpeg', 0.85);
+    const imageHash = computeCanvasPerceptualHash(offscreen);
+
+    setCapturedPreview({
+      photoUrl,
+      imageHash,
+      evidenceId,
+      timestampStr,
+      capturedAtIso: captureDate.toISOString(),
+      capturedAtMs: captureDate.getTime(),
+      lat: liveGps.lat,
+      lng: liveGps.lng,
+      accuracyMeters: liveGps.accuracyMeters,
+      gpsSource: liveGps.source,
+      label: `${evidenceId.toLowerCase()}_${labelPrefix}.jpg`,
+    });
+  };
+
   const handleToggleSimulatedViewfinder = () => {
     if (cameraMode === 'SIMULATED') {
+      setFacingMode((prev) => prev);
       setCameraMode('INITIALIZING');
       navigator.mediaDevices
-        ?.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
+        ?.getUserMedia({ video: { facingMode: { ideal: facingMode } }, audio: false })
         .then((stream) => {
           streamRef.current = stream;
           setCameraMode('LIVE_VIDEO');
@@ -425,23 +486,18 @@ export default function GeoCameraModal({
         })
         .catch(() => {
           setCameraMode('SIMULATED');
-          setCameraNotice('Camera permission unavailable — using Simulated Viewfinder.');
+          setCameraNotice(
+            'Camera permission unavailable — Simulated Viewfinder active.',
+          );
         });
     } else {
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
-      }
+      stopStream();
       setCameraMode('SIMULATED');
       setCameraNotice('Switched to Simulated Field Camera Viewfinder.');
     }
   };
 
   const handleShutterCapture = () => {
-    const captureDate = new Date();
-    const timestampStr = formatIstDateTime(captureDate);
-    const evidenceId = generateEvidenceId(wardNumber);
-
     const offscreen = document.createElement('canvas');
     let outW = 800;
     let outH = 520;
@@ -473,36 +529,33 @@ export default function GeoCameraModal({
       });
     }
 
-    const ctx = offscreen.getContext('2d');
-    burnWatermarkOntoCanvas(ctx, outW, outH, {
-      lat: liveGps.lat,
-      lng: liveGps.lng,
-      accuracyMeters: liveGps.accuracyMeters,
-      gpsSource: liveGps.source,
-      wardName,
-      wardNumber,
-      streetName,
-      timestampStr,
-      roleTag,
-      evidenceId,
-    });
+    exportWatermarkedFromCanvas(
+      offscreen,
+      wardName.toLowerCase().replace(/\s+/g, ''),
+    );
+  };
 
-    const photoUrl = offscreen.toDataURL('image/jpeg', 0.85);
-    const imageHash = computeCanvasPerceptualHash(offscreen);
-
-    setCapturedPreview({
-      photoUrl,
-      imageHash,
-      evidenceId,
-      timestampStr,
-      capturedAtIso: captureDate.toISOString(),
-      capturedAtMs: captureDate.getTime(),
-      lat: liveGps.lat,
-      lng: liveGps.lng,
-      accuracyMeters: liveGps.accuracyMeters,
-      gpsSource: liveGps.source,
-      label: `${evidenceId.toLowerCase()}_${wardName.toLowerCase().replace(/\s+/g, '')}.jpg`,
-    });
+  const handleNativeCameraFile = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 960 / Math.max(img.width || 1, img.height || 1));
+        const outW = Math.max(320, Math.round((img.width || 800) * scale));
+        const outH = Math.max(240, Math.round((img.height || 520) * scale));
+        const offscreen = document.createElement('canvas');
+        offscreen.width = outW;
+        offscreen.height = outH;
+        const ctx = offscreen.getContext('2d');
+        ctx.drawImage(img, 0, 0, outW, outH);
+        exportWatermarkedFromCanvas(offscreen, 'devicecam');
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+    event.target.value = '';
   };
 
   const handleConfirmPhoto = () => {
@@ -510,7 +563,10 @@ export default function GeoCameraModal({
     onCaptureConfirm?.({
       ...capturedPreview,
       exifAgeMinutes: 0,
-      proximityMeters: liveGps.source === 'LIVE_GPS' ? Math.min(22, liveGps.accuracyMeters || 12) : 6,
+      proximityMeters:
+        liveGps.source === 'LIVE_GPS'
+          ? Math.min(22, liveGps.accuracyMeters || 12)
+          : 6,
     });
     setCapturedPreview(null);
     onClose?.();
@@ -518,42 +574,60 @@ export default function GeoCameraModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 backdrop-blur-xs"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/65 p-3 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby="geo-camera-modal-title"
     >
-      <div className="max-h-[94dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#DADCE0] bg-white p-4 text-[#202124] shadow-[0_16px_48px_rgba(0,0,0,0.32)]">
+      <div className="max-h-[94dvh] w-full max-w-lg overflow-x-hidden overflow-y-auto rounded-2xl border border-[#DADCE0] bg-white p-4 text-[#202124] shadow-[0_16px_48px_rgba(0,0,0,0.32)]">
         {/* Modal Header */}
         <div className="flex items-start justify-between gap-2 border-b border-[#E8EAED] pb-3">
-          <div className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#E8F0FE] text-[#1A73E8]">
+          <div className="flex min-w-0 items-center gap-2">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#E8F0FE] text-[#1A73E8]">
               <Camera className="h-4 w-4" aria-hidden="true" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h2
                 id="geo-camera-modal-title"
-                className="text-sm font-semibold text-[#202124]"
+                className="text-sm font-semibold leading-snug text-[#202124]"
               >
-                Live Geotagged &amp; Timestamped Camera
+                {tr('cam_title', langMode)}
               </h2>
               <div className="font-mono-data text-[10px] font-semibold text-[#1967D2]">
-                {roleTag}
+                {mode === 'WORKER'
+                  ? tr('cam_workerTag', langMode)
+                  : tr('cam_citizenTag', langMode)}
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1">
+            {cameraMode === 'LIVE_VIDEO' && (
+              <button
+                type="button"
+                onClick={() =>
+                  setFacingMode((prev) =>
+                    prev === 'environment' ? 'user' : 'environment',
+                  )
+                }
+                title="Flip Front/Back Camera"
+                aria-label="Flip Front or Back Camera"
+                className="inline-flex items-center gap-1 rounded-full border border-[#DADCE0] bg-[#F8F9FA] px-2 py-1 text-[10px] font-medium text-[#3C4043] hover:bg-[#F1F3F4]"
+              >
+                <SwitchCamera className="h-3 w-3 text-[#1A73E8]" />
+                <span>Flip</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={handleToggleSimulatedViewfinder}
               title="Toggle Simulated Stage Viewfinder"
-              className="inline-flex items-center gap-1 rounded-full border border-[#DADCE0] bg-[#F8F9FA] px-2.5 py-1 text-[10px] font-medium text-[#3C4043] hover:bg-[#F1F3F4]"
+              className="inline-flex items-center gap-1 rounded-full border border-[#DADCE0] bg-[#F8F9FA] px-2 py-1 text-[10px] font-medium text-[#3C4043] hover:bg-[#F1F3F4]"
             >
               {cameraMode === 'SIMULATED' ? (
                 <>
                   <Video className="h-3 w-3 text-[#1A73E8]" />
-                  <span>Try Live Cam</span>
+                  <span>Live Cam</span>
                 </>
               ) : (
                 <>
@@ -602,18 +676,18 @@ export default function GeoCameraModal({
                 <button
                   type="button"
                   onClick={() => setCapturedPreview(null)}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-[#DADCE0] bg-white px-4 py-2 text-xs font-medium text-[#202124] hover:bg-[#F8F9FA]"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-[#DADCE0] bg-white px-3 py-2 text-xs font-medium text-[#202124] hover:bg-[#F8F9FA]"
                 >
-                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                  Retake
+                  <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{tr('cam_retake', langMode)}</span>
                 </button>
                 <button
                   type="button"
                   onClick={handleConfirmPhoto}
-                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-[#0A0A0A] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-neutral-800"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-[#0A0A0A] px-3 py-2 text-xs font-semibold text-white shadow-sm hover:bg-neutral-800"
                 >
-                  <Check className="h-4 w-4" aria-hidden="true" />
-                  Use Geotagged Photo
+                  <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{tr('cam_usePhoto', langMode)}</span>
                 </button>
               </div>
             </div>
@@ -640,7 +714,6 @@ export default function GeoCameraModal({
                   />
                 )}
 
-                {/* Top GPS Source Badge */}
                 <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
                   <span
                     className={`font-mono-data inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold shadow-sm ${
@@ -660,7 +733,7 @@ export default function GeoCameraModal({
                 <div className="font-mono-data absolute right-0 bottom-0 left-0 border-t border-white/15 bg-black/80 px-3 py-2 text-[10px] text-white backdrop-blur-xs">
                   <div className="flex flex-wrap items-center justify-between gap-1">
                     <span className="font-semibold text-[#93C5FD]">
-                      {roleTag}
+                      {roleTagCanvas}
                     </span>
                     <span className="text-[#FDE68A]">{liveClockStr}</span>
                   </div>
@@ -685,8 +758,8 @@ export default function GeoCameraModal({
                 </div>
               )}
 
-              {/* Large Circular Capture Shutter Button */}
-              <div className="flex flex-col items-center gap-1.5 pt-1">
+              {/* Circular Shutter + Direct Native Device Camera App Bridge */}
+              <div className="flex flex-col items-center gap-2 pt-1">
                 <button
                   type="button"
                   onClick={handleShutterCapture}
@@ -697,9 +770,25 @@ export default function GeoCameraModal({
                     <Camera className="h-5 w-5" aria-hidden="true" />
                   </span>
                 </button>
-                <span className="text-[11px] font-medium text-[#5F6368]">
-                  Tap shutter to burn GPS + IST timestamp onto photo
+                <span className="text-center text-[11px] font-medium text-[#5F6368]">
+                  {tr('cam_shutterHint', langMode)}
                 </span>
+
+                <label
+                  htmlFor={`native-device-cam-${mode}`}
+                  className="inline-flex min-h-[38px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[#DADCE0] bg-[#F8F9FA] px-4 py-1.5 text-center text-xs font-medium text-[#202124] hover:bg-[#F1F3F4]"
+                >
+                  <Smartphone className="h-3.5 w-3.5 shrink-0 text-[#1A73E8]" aria-hidden="true" />
+                  <span>{tr('cam_nativeBtn', langMode)}</span>
+                </label>
+                <input
+                  id={`native-device-cam-${mode}`}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={handleNativeCameraFile}
+                  className="sr-only"
+                />
               </div>
             </div>
           )}

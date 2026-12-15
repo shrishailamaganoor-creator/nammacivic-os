@@ -158,12 +158,32 @@ export function CivicProvider({ children }) {
   const [baseMapStyle, setBaseMapStyle] = useState('DEFAULT');
   const [showSatLabels, setShowSatLabels] = useState(true);
   const [councillorModalTarget, setCouncillorModalTarget] = useState(null);
+  const [langMode, setLangMode] = useState(() => {
+    try {
+      const saved = window.localStorage.getItem('nammacivic_lang_mode');
+      if (saved === 'EN' || saved === 'KN' || saved === 'BILINGUAL') {
+        return saved;
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+    return 'BILINGUAL';
+  });
   const [browserOnline, setBrowserOnline] = useState(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
   const [simulatedOffline, setSimulatedOffline] = useState(false);
 
   const effectiveOnline = browserOnline && !simulatedOffline;
+
+  // Persist language preference
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('nammacivic_lang_mode', langMode);
+    } catch {
+      // Ignore storage access errors
+    }
+  }, [langMode]);
 
   // Persist domain state + optional session to localStorage
   useEffect(() => {
@@ -362,6 +382,7 @@ export function CivicProvider({ children }) {
     setSelectedEntity(null);
     setLiveStreamEnabled(false);
     setSimulatedOffline(false);
+    setLangMode('BILINGUAL');
     setSelectedStreetId(STREET_PRESETS[0].id);
     setCitizenDraftPin(null);
     setOptimizedRoute(null);
@@ -981,6 +1002,8 @@ export function CivicProvider({ children }) {
       flushOfflineQueue,
       extortionDailyLimitReached,
       fileSealedExtortionPacket,
+      langMode,
+      setLangMode,
       isLoginModalOpen,
       setIsLoginModalOpen,
       mobileView,
@@ -1039,6 +1062,7 @@ export function CivicProvider({ children }) {
       flushOfflineQueue,
       extortionDailyLimitReached,
       fileSealedExtortionPacket,
+      langMode,
       isLoginModalOpen,
       mobileView,
       resetDemoData,

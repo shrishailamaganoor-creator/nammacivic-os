@@ -46,6 +46,7 @@ import {
   buildWhatsAppShareHref,
   copyTextToClipboard,
 } from '../../utils/whatsappShare';
+import { tr } from '../../utils/i18n';
 import { StarRatingBar } from '../CivicCharts';
 import EscalationModal from '../EscalationModal';
 import GeoCameraModal from '../GeoCameraModal';
@@ -94,6 +95,7 @@ export default function CitizenPortal() {
     flushOfflineQueue,
     extortionDailyLimitReached,
     fileSealedExtortionPacket,
+    langMode,
   } = useCivic();
 
   const activePreset = useMemo(
@@ -613,15 +615,15 @@ export default function CitizenPortal() {
         {/* Header + Street Selector + Google Pill Tabs */}
         <div className="space-y-2.5 pb-3">
           <div className="flex items-start justify-between gap-2">
-            <div>
-              <h1 className="text-base font-medium text-[#202124]">
-                Citizen Portal
+            <div className="min-w-0">
+              <h1 className="text-base font-medium leading-snug text-[#202124]">
+                {tr('citizen_title', langMode)}
               </h1>
-              <p className="text-xs text-[#70757A]">
-                Tipper reliability, Penalty Shield &amp; active street issues
+              <p className="text-xs leading-snug text-[#70757A]">
+                {tr('citizen_subtitle', langMode)}
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={toggleSimulatedOffline}
@@ -631,7 +633,7 @@ export default function CitizenPortal() {
                     : 'bg-[#FEF7E0] text-[#B06000]'
                 }`}
               >
-                {effectiveOnline ? 'Online' : 'Offline Mode'}
+                {effectiveOnline ? tr('nav_online', langMode) : tr('nav_offline', langMode)}
               </button>
               <span className="font-mono-data whitespace-nowrap rounded-full bg-[#E6F4EA] px-2.5 py-0.5 text-[10px] font-semibold text-[#188038]">
                 Ward {activePreset.wardNumber}
@@ -690,7 +692,7 @@ export default function CitizenPortal() {
               htmlFor="citizen-street-select"
               className="mb-1 block text-[11px] font-medium text-[#5F6368]"
             >
-              Active Ward &amp; Street Corridor
+              {tr('citizen_wardLabel', langMode)}
             </label>
             <select
               id="citizen-street-select"
@@ -712,8 +714,8 @@ export default function CitizenPortal() {
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-[#1967D2]">
-                    <UserCheck className="h-3 w-3" aria-hidden="true" />
-                    Your Ward Councillor
+                    <UserCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>{tr('citizen_yourCouncillor', langMode)}</span>
                   </div>
                   <div className="mt-0.5 truncate font-medium text-[#202124]">
                     {activeWard.councillorName}
@@ -743,8 +745,8 @@ export default function CitizenPortal() {
                   }
                   className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#1A73E8] px-3 py-1.5 text-[11px] font-medium text-white shadow-2xs hover:bg-[#1557B0]"
                 >
-                  <Mail className="h-3 w-3" aria-hidden="true" />
-                  <span>Mail Area Councillor</span>
+                  <Mail className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>{tr('citizen_mailAreaCouncillor', langMode)}</span>
                 </button>
               </div>
             </div>
@@ -756,25 +758,25 @@ export default function CitizenPortal() {
               type="button"
               onClick={() => setSubTab('FEED')}
               aria-pressed={subTab === 'FEED'}
-              className={`flex-1 rounded-full py-1.5 text-xs font-medium transition-colors ${
+              className={`flex-1 rounded-full px-2 py-1.5 text-center text-xs font-medium leading-snug transition-colors ${
                 subTab === 'FEED'
                   ? 'bg-[#C2E7FF] text-[#001D35]'
                   : 'border border-[#DADCE0] bg-white text-[#3C4043] hover:bg-[#F8F9FA]'
               }`}
             >
-              Street Feed
+              {tr('citizen_tabFeed', langMode)}
             </button>
             <button
               type="button"
               onClick={() => setSubTab('FEE_BWG')}
               aria-pressed={subTab === 'FEE_BWG'}
-              className={`flex-1 rounded-full py-1.5 text-xs font-medium transition-colors ${
+              className={`flex-1 rounded-full px-2 py-1.5 text-center text-xs font-medium leading-snug transition-colors ${
                 subTab === 'FEE_BWG'
                   ? 'bg-[#C2E7FF] text-[#001D35]'
                   : 'border border-[#DADCE0] bg-white text-[#3C4043] hover:bg-[#F8F9FA]'
               }`}
             >
-              Fee &amp; Apartment Log
+              {tr('citizen_tabFee', langMode)}
             </button>
           </div>
         </div>
@@ -866,10 +868,10 @@ export default function CitizenPortal() {
                       className="h-4 w-4 text-[#188038]"
                       aria-hidden="true"
                     />
-                    <span className="text-[13px] font-medium text-[#202124]">
+                    <span className="text-[13px] font-medium leading-snug text-[#202124]">
                       {policySimulations?.tokyoPrecision
                         ? 'Fixed 15-Min Slot: 07:15–07:30 AM'
-                        : '6:00–8:00 AM Auto-Tipper Window'}
+                        : tr('citizen_tipperWindow', langMode)}
                     </span>
                   </div>
                   <div className="font-mono-data mt-0.5 text-[11px] text-[#70757A]">
@@ -894,8 +896,8 @@ export default function CitizenPortal() {
 
               {/* 7-Day Street Arrival Streak Bar */}
               <div className="rounded-xl border border-[#E8EAED] bg-[#F8F9FA] p-2.5">
-                <div className="mb-1.5 flex items-center justify-between text-[11px] text-[#5F6368]">
-                  <span>7-Day Street Arrival Streak</span>
+                <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-[#5F6368]">
+                  <span>{tr('citizen_streakTitle', langMode)}</span>
                   <span
                     className={`font-mono-data font-semibold ${
                       activeWard.pickupConsistencyPct >= 75
@@ -903,7 +905,7 @@ export default function CitizenPortal() {
                         : 'text-[#D93025]'
                     }`}
                   >
-                    Reliability: {activeWard.pickupConsistencyPct}%
+                    {tr('citizen_reliability', langMode)}: {activeWard.pickupConsistencyPct}%
                   </span>
                 </div>
                 <div className="grid grid-cols-7 gap-1">
@@ -939,10 +941,9 @@ export default function CitizenPortal() {
                     />
                     <p className="text-[11px] leading-relaxed text-[#137333]">
                       <span className="font-semibold">
-                        Evidence Logged — Exempt Under Missed-Route Proof
+                        {tr('citizen_shieldHeadline', langMode)}
                       </span>{' '}
-                      · GPS telemetry verifies BBMP tipper missed your 6:00–8:00
-                      AM window (verifiable citizen evidence record).
+                      · {tr('citizen_shieldDesc', langMode)}
                     </p>
                   </div>
                 </div>
@@ -953,16 +954,16 @@ export default function CitizenPortal() {
                     aria-hidden="true"
                   />
                   <span>
-                    Regular morning pickup verified for {activePreset.streetName}.
+                    {tr('citizen_regularPickup', langMode)} · {activePreset.streetName}
                   </span>
                 </div>
               )}
 
               {/* 1-Click Crowd Check-in */}
               <div className="space-y-1.5 pt-1">
-                <div className="flex items-center justify-between text-[11px]">
+                <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
                   <span className="font-medium text-[#5F6368]">
-                    Did the Tipper Arrive Today?
+                    {tr('citizen_arrivedQuestion', langMode)}
                   </span>
                   {todayCheckIn && (
                     <span className="font-mono-data text-[10px] font-semibold text-[#188038]">
@@ -980,14 +981,14 @@ export default function CitizenPortal() {
                         true,
                       )
                     }
-                    className={`inline-flex items-center justify-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+                    className={`inline-flex items-center justify-center gap-1 rounded-full px-2.5 py-1.5 text-center text-xs font-medium leading-snug transition-colors ${
                       todayCheckIn === 'COLLECTED'
                         ? 'bg-[#E6F4EA] text-[#188038]'
                         : 'bg-[#C2E7FF]/60 text-[#001D35] hover:bg-[#C2E7FF]'
                     }`}
                   >
-                    <Check className="h-3.5 w-3.5 text-[#188038]" aria-hidden="true" />
-                    Yes, Collected
+                    <Check className="h-3.5 w-3.5 shrink-0 text-[#188038]" aria-hidden="true" />
+                    <span>{tr('citizen_yesCollected', langMode)}</span>
                   </button>
                   <button
                     type="button"
@@ -998,14 +999,14 @@ export default function CitizenPortal() {
                         false,
                       )
                     }
-                    className={`inline-flex items-center justify-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${
+                    className={`inline-flex items-center justify-center gap-1 rounded-full px-2.5 py-1.5 text-center text-xs font-medium leading-snug transition-colors ${
                       todayCheckIn === 'MISSED'
                         ? 'bg-[#FCE8E6] text-[#C5221F]'
                         : 'border border-[#DADCE0] bg-white text-[#3C4043] hover:bg-[#F8F9FA]'
                     }`}
                   >
-                    <X className="h-3.5 w-3.5 text-[#D93025]" aria-hidden="true" />
-                    Skipped Street
+                    <X className="h-3.5 w-3.5 shrink-0 text-[#D93025]" aria-hidden="true" />
+                    <span>{tr('citizen_skippedStreet', langMode)}</span>
                   </button>
                 </div>
               </div>
@@ -1013,9 +1014,9 @@ export default function CitizenPortal() {
 
             {/* (c) GOOGLE MAPS-STYLE STREET REPORT LIST WITH RIGHT THUMBNAILS */}
             <section className="pt-3">
-              <div className="mb-1 flex items-center justify-between">
-                <h2 className="text-[13px] font-medium text-[#202124]">
-                  Active Street Reports ({activePreset.ward} Priority)
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <h2 className="text-[13px] font-medium leading-snug text-[#202124]">
+                  {tr('citizen_activeReports', langMode)} ({activePreset.ward})
                 </h2>
                 <span className="font-mono-data text-[11px] text-[#70757A]">
                   {openWardReports.length} open
@@ -1056,7 +1057,7 @@ export default function CitizenPortal() {
                               />
                             </div>
                             <div className="mt-0.5 truncate text-xs text-[#70757A]">
-                              {formatCategoryLabel(report.category)} · Ward{' '}
+                              {tr(`cat_${report.category}`, langMode, formatCategoryLabel(report.category))} · Ward{' '}
                               {report.wardNumber}, {report.ward}
                             </div>
                             <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs">
@@ -1144,7 +1145,7 @@ export default function CitizenPortal() {
                             className="inline-flex items-center gap-1 rounded-full bg-[#C2E7FF]/70 px-2.5 py-1.5 text-xs font-medium text-[#001D35] hover:bg-[#C2E7FF]"
                           >
                             <MapPin className="h-3 w-3" aria-hidden="true" />
-                            <span>Pin</span>
+                            <span>{tr('citizen_pin', langMode)}</span>
                             <ArrowUpRight
                               className="h-3 w-3"
                               aria-hidden="true"
@@ -1159,7 +1160,7 @@ export default function CitizenPortal() {
                             className="inline-flex items-center gap-1 rounded-full bg-[#E8F0FE] px-2.5 py-1.5 text-xs font-medium text-[#1967D2] hover:bg-[#D2E3FC]"
                           >
                             <Mail className="h-3 w-3" aria-hidden="true" />
-                            <span>Mail Councillor</span>
+                            <span>{tr('citizen_mailCouncillor', langMode)}</span>
                           </button>
 
                           <a
@@ -1171,7 +1172,7 @@ export default function CitizenPortal() {
                             className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50/80 px-2.5 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
                           >
                             <MessageCircle className="h-3 w-3" aria-hidden="true" />
-                            <span>Share on WhatsApp</span>
+                            <span>{tr('citizen_shareWa', langMode)}</span>
                           </a>
 
                           <button
@@ -1199,7 +1200,7 @@ export default function CitizenPortal() {
                             className="inline-flex items-center gap-1 rounded-full bg-[#FCE8E6] px-2.5 py-1.5 text-xs font-medium text-[#C5221F] hover:bg-[#F9D0CC]"
                           >
                             <Flame className="h-3 w-3" aria-hidden="true" />
-                            <span>Roast</span>
+                            <span>{tr('citizen_roast', langMode)}</span>
                           </button>
                         </div>
                       </div>
@@ -1219,7 +1220,7 @@ export default function CitizenPortal() {
                     className="h-4 w-4 text-[#F9AB00]"
                     aria-hidden="true"
                   />
-                  Nov 2026 Karnataka SWM Bylaw Fee
+                  {tr('fee_title', langMode)}
                 </span>
                 <span className="font-mono-data text-[11px] font-medium text-[#188038]">
                   Ward {activePreset.wardNumber}
@@ -1229,7 +1230,7 @@ export default function CitizenPortal() {
               <div className="grid grid-cols-2 gap-2">
                 <div className="rounded-xl border border-[#E8EAED] bg-[#F8F9FA] p-2.5">
                   <div className="text-[11px] text-[#70757A]">
-                    Residential Cap
+                    {tr('fee_resCap', langMode)}
                   </div>
                   <div className="font-mono-data mt-0.5 text-sm font-semibold text-[#188038]">
                     ₹{activePreset.residentialFeeInr}/mo
@@ -1237,7 +1238,7 @@ export default function CitizenPortal() {
                 </div>
                 <div className="rounded-xl border border-[#E8EAED] bg-[#F8F9FA] p-2.5">
                   <div className="text-[11px] text-[#70757A]">
-                    Commercial Cap
+                    {tr('fee_comCap', langMode)}
                   </div>
                   <div className="font-mono-data mt-0.5 text-sm font-semibold text-[#202124]">
                     ₹{activePreset.commercialFeeInr}/mo
@@ -1256,9 +1257,7 @@ export default function CitizenPortal() {
               <div className="rounded-xl border border-amber-200 bg-[#FEF7E0]/75 p-2.5 text-[11px] text-[#7A4100]">
                 <div className="flex items-center gap-1.5 font-semibold text-[#B06000]">
                   <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>
-                    SEALED EVIDENCE PACKET (Opens after 2 independent ward signals)
-                  </span>
+                  <span>{tr('fee_sealedBanner', langMode)}</span>
                 </div>
                 <p className="mt-1 leading-relaxed">
                   Collector identities are never published on single unverified
@@ -1365,7 +1364,7 @@ export default function CitizenPortal() {
               >
                 {extortionDailyLimitReached
                   ? 'Daily Device Limit Reached (1 Sealed Packet / Day)'
-                  : 'Report Illegal Cash Demand (Sealed Packet)'}
+                  : tr('fee_reportIllegal', langMode)}
               </button>
 
               {extortionFeedback && (
@@ -1388,7 +1387,7 @@ export default function CitizenPortal() {
                     className="h-4 w-4 text-[#188038]"
                     aria-hidden="true"
                   />
-                  4-Stream Apartment / BWG Logger
+                  {tr('bwg_title', langMode)}
                 </span>
                 <span className="font-mono-data text-[11px] text-[#70757A]">
                   {bwgLogs.length} logs
@@ -1512,7 +1511,7 @@ export default function CitizenPortal() {
                   type="submit"
                   className="min-h-[42px] w-full rounded-full bg-[#1A73E8] px-4 py-2 text-xs font-medium text-white shadow-xs hover:bg-[#1557B0]"
                 >
-                  Log 4-Stream Handover
+                  {tr('bwg_submit', langMode)}
                 </button>
 
                 {bwgConfirmation && (
@@ -1532,10 +1531,10 @@ export default function CitizenPortal() {
           <button
             type="button"
             onClick={() => setIsReportDrawerOpen(true)}
-            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full bg-[#1A73E8] px-4 py-2 text-sm font-medium text-white shadow-xs transition-colors hover:bg-[#1557B0]"
+            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#1A73E8] px-3.5 py-2 text-center text-xs font-medium leading-snug text-white shadow-xs transition-colors hover:bg-[#1557B0]"
           >
             <Camera className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Snap &amp; Report Issue</span>
+            <span>{tr('citizen_snapReport', langMode)}</span>
           </button>
           <button
             type="button"
@@ -1543,7 +1542,7 @@ export default function CitizenPortal() {
             className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-[#D2E3FC] bg-[#F8FAFF] px-3 py-2 text-xs font-semibold text-[#1967D2] hover:bg-[#E8F0FE]"
           >
             <Mic className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>ಕನ್ನಡ Voice</span>
+            <span>{tr('citizen_kannadaVoice', langMode)}</span>
           </button>
           <button
             type="button"
@@ -1551,35 +1550,35 @@ export default function CitizenPortal() {
             className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-[#DADCE0] bg-white px-3 py-2 text-xs font-medium text-[#202124] hover:bg-[#F8F9FA]"
           >
             <QrCode className="h-3.5 w-3.5 shrink-0 text-[#1A73E8]" aria-hidden="true" />
-            <span>Scan QR</span>
+            <span>{tr('citizen_scanQr', langMode)}</span>
           </button>
         </div>
       </div>
 
-      {/* SLIDE-OVER GOOGLE SIDEBAR REPORT DRAWER */}
+      {/* SLIDE-OVER GOOGLE SIDEBAR REPORT DRAWER (overflow-x-hidden prevents horizontal left/right cutoffs) */}
       {isReportDrawerOpen && (
         <div
-          className="fixed top-[104px] right-2 bottom-2 left-2 z-30 flex flex-col overflow-y-auto rounded-2xl border border-[#DADCE0] bg-white p-4 text-[#202124] shadow-[0_6px_24px_rgba(60,64,67,0.28)] lg:top-0 lg:right-auto lg:bottom-0 lg:left-0 lg:w-[408px] lg:rounded-none lg:border-y-0 lg:border-l-0 lg:border-r"
+          className="fixed top-[104px] right-2 bottom-2 left-2 z-30 flex flex-col overflow-x-hidden overflow-y-auto rounded-2xl border border-[#DADCE0] bg-white p-4 text-[#202124] shadow-[0_6px_24px_rgba(60,64,67,0.28)] lg:top-0 lg:right-auto lg:bottom-0 lg:left-0 lg:w-[408px] lg:rounded-none lg:border-y-0 lg:border-l-0 lg:border-r"
           role="dialog"
           aria-modal="false"
           aria-labelledby="snap-report-drawer-title"
         >
-          <div className="flex h-full w-full flex-col">
-            <div className="flex items-center justify-between border-b border-black/[0.06] pb-3">
-              <div className="flex items-center gap-2">
-                <Camera className="h-4 w-4 text-[#0A0A0A]" aria-hidden="true" />
+          <div className="flex min-h-full w-full min-w-0 max-w-full flex-col">
+            <div className="flex items-center justify-between gap-2 border-b border-black/[0.06] pb-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <Camera className="h-4 w-4 shrink-0 text-[#0A0A0A]" aria-hidden="true" />
                 <h2
                   id="snap-report-drawer-title"
-                  className="text-sm font-semibold text-[#0A0A0A]"
+                  className="text-sm font-semibold leading-snug text-[#0A0A0A]"
                 >
-                  Snap &amp; Report Issue (&lt;30s)
+                  {tr('drawer_snapTitle', langMode)}
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setIsReportDrawerOpen(false)}
                 aria-label="Close report drawer"
-                className="rounded-lg p-1.5 text-[#52525B] hover:bg-[#F5F5F3] hover:text-[#0A0A0A]"
+                className="shrink-0 rounded-lg p-1.5 text-[#52525B] hover:bg-[#F5F5F3] hover:text-[#0A0A0A]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1587,7 +1586,7 @@ export default function CitizenPortal() {
 
             <form
               onSubmit={handleSubmitReport}
-              className="mt-4 flex flex-1 flex-col gap-3.5"
+              className="mt-4 flex w-full min-w-0 max-w-full flex-1 flex-col gap-3.5"
             >
               {/* 1. Kannada Voice-First Module (Zero Typing + 3 Icon Chips) */}
               <KannadaVoiceWidget
@@ -1643,29 +1642,29 @@ export default function CitizenPortal() {
                   <button
                     type="button"
                     onClick={() => setIsQrModalOpen(true)}
-                    className="inline-flex items-center gap-1 rounded-xl border border-[#D2E3FC] bg-[#E8F0FE] px-2.5 py-1 text-[10px] font-semibold text-[#1967D2] hover:bg-[#D2E3FC]"
+                    className="inline-flex items-center gap-1 rounded-xl border border-[#D2E3FC] bg-[#E8F0FE] px-2.5 py-1.5 text-[10px] font-semibold leading-snug text-[#1967D2] hover:bg-[#D2E3FC]"
                   >
-                    <QrCode className="h-3 w-3" aria-hidden="true" />
-                    Scan Bin / Tipper QR
+                    <QrCode className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>{tr('drawer_scanBinQr', langMode)}</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleUseStreetPin}
-                    className="inline-flex items-center gap-1 rounded-xl border border-black/15 bg-white px-2.5 py-1 text-[10px] font-medium text-[#0A0A0A] hover:bg-[#F5F5F3]"
+                    className="inline-flex items-center gap-1 rounded-xl border border-black/15 bg-white px-2.5 py-1.5 text-[10px] font-medium leading-snug text-[#0A0A0A] hover:bg-[#F5F5F3]"
                   >
                     <Crosshair
-                      className="h-3 w-3 text-[#059669]"
+                      className="h-3 w-3 shrink-0 text-[#059669]"
                       aria-hidden="true"
                     />
-                    Use Current Street Pin
+                    <span>{tr('drawer_useStreetPin', langMode)}</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleNearbyTestPin}
-                    className="inline-flex items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1 text-[10px] font-medium text-amber-800 hover:bg-amber-100"
+                    className="inline-flex items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[10px] font-medium leading-snug text-amber-800 hover:bg-amber-100"
                   >
-                    <MapPin className="h-3 w-3" aria-hidden="true" />
-                    Pin 18m From ITPL Open Spot
+                    <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>{tr('drawer_probe18m', langMode)}</span>
                   </button>
                 </div>
               </div>
@@ -1679,13 +1678,13 @@ export default function CitizenPortal() {
                       key={cat.id}
                       type="button"
                       onClick={() => setCategory(cat.id)}
-                      className={`rounded-xl border px-2.5 py-2 text-left text-[11px] font-medium transition-colors ${
+                      className={`rounded-xl border px-2.5 py-2 text-left text-[11px] font-medium leading-snug transition-colors ${
                         active
                           ? 'border-[#0A0A0A] bg-[#0A0A0A] text-white'
                           : 'border-black/[0.06] bg-[#F7F7F5] text-[#52525B] hover:text-[#0A0A0A]'
                       }`}
                     >
-                      {cat.label}
+                      {tr(`cat_${cat.id}`, langMode, cat.label)}
                     </button>
                   );
                 })}
@@ -1758,7 +1757,7 @@ export default function CitizenPortal() {
                   htmlFor="report-street-input"
                   className="mb-1 block text-[11px] font-medium text-[#52525B]"
                 >
-                  Street / Landmark
+                  {tr('drawer_streetLabel', langMode)}
                 </label>
                 <input
                   id="report-street-input"
@@ -1770,32 +1769,31 @@ export default function CitizenPortal() {
                 />
               </div>
 
-              {/* Fixed h-44 w-full Photo Capture Frame (Zero Layout Shift) */}
+              {/* Clean Stacked Photo Action Grid (Zero Overlap on Narrow Screens) */}
               <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <label
+                  htmlFor="report-photo-upload"
+                  className="block text-[11px] font-medium text-[#52525B]"
+                >
+                  {tr('drawer_photoLabel', langMode)}
+                </label>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsGeoCameraOpen(true)}
+                    className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-[#1A73E8] px-3 py-2 text-center text-[11px] font-semibold leading-snug text-white shadow-2xs hover:bg-[#1557B0]"
+                  >
+                    <Camera className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{tr('drawer_useLiveCam', langMode)}</span>
+                  </button>
                   <label
                     htmlFor="report-photo-upload"
-                    className="text-[11px] font-medium text-[#52525B]"
+                    className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-black/15 bg-white px-3 py-2 text-center text-[11px] font-medium leading-snug text-[#0A0A0A] hover:bg-[#F5F5F3]"
                   >
-                    On-Site Evidence Photo
+                    <Upload className="h-3.5 w-3.5 shrink-0 text-[#059669]" aria-hidden="true" />
+                    <span>{tr('drawer_uploadFile', langMode)}</span>
                   </label>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setIsGeoCameraOpen(true)}
-                      className="inline-flex items-center gap-1 rounded-full bg-[#1A73E8] px-3 py-1 text-[10px] font-semibold text-white shadow-2xs hover:bg-[#1557B0]"
-                    >
-                      <Camera className="h-3 w-3" aria-hidden="true" />
-                      Use Live Camera
-                    </button>
-                    <label
-                      htmlFor="report-photo-upload"
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-black/15 bg-white px-2.5 py-1 text-[10px] font-medium text-[#0A0A0A] hover:bg-[#F5F5F3]"
-                    >
-                      <Upload className="h-3 w-3 text-[#059669]" aria-hidden="true" />
-                      Upload File
-                    </label>
-                  </div>
                   <input
                     id="report-photo-upload"
                     type="file"
@@ -1809,16 +1807,16 @@ export default function CitizenPortal() {
                   <button
                     type="button"
                     onClick={() => handleSamplePhoto('FRESH')}
-                    className="rounded-xl border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-[10px] font-medium text-emerald-800 hover:bg-emerald-100"
+                    className="min-h-[36px] rounded-xl border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-center text-[10px] font-medium leading-snug text-emerald-800 hover:bg-emerald-100"
                   >
-                    Load Sample Field Photo (Fresh)
+                    {tr('drawer_sampleFresh', langMode)}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleSamplePhoto('RECYCLED')}
-                    className="rounded-xl border border-rose-200 bg-rose-50 px-2 py-1.5 text-[10px] font-medium text-rose-800 hover:bg-rose-100"
+                    className="min-h-[36px] rounded-xl border border-rose-200 bg-rose-50 px-2 py-1.5 text-center text-[10px] font-medium leading-snug text-rose-800 hover:bg-rose-100"
                   >
-                    Load Sample Field Photo (Recycled)
+                    {tr('drawer_sampleRecycled', langMode)}
                   </button>
                 </div>
 
@@ -1924,9 +1922,9 @@ export default function CitizenPortal() {
                 >
                   {effectiveOnline
                     ? category === 'ILLEGAL_FEE'
-                      ? 'File Sealed Evidence Packet'
-                      : 'Submit Geo-Tagged Report'
-                    : 'Save Offline (Auto-Sync Queue)'}
+                      ? tr('fee_reportIllegal', langMode)
+                      : tr('drawer_submitReport', langMode)
+                    : tr('drawer_saveOffline', langMode)}
                 </button>
 
                 <a
@@ -1941,10 +1939,10 @@ export default function CitizenPortal() {
                   })}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/70 px-4 py-2 text-xs font-medium text-emerald-800 transition-colors hover:bg-emerald-100"
+                  className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/70 px-4 py-2 text-center text-xs font-medium leading-snug text-emerald-800 transition-colors hover:bg-emerald-100"
                 >
                   <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>No App? Report via WhatsApp Bot</span>
+                  <span>{tr('drawer_waBot', langMode)}</span>
                 </a>
               </div>
             </form>

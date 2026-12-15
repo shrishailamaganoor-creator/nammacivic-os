@@ -11,6 +11,7 @@ import DataAnalystView from './components/panels/DataAnalystView';
 import GovtCommandView from './components/panels/GovtCommandView';
 import PublicAuditView from './components/panels/PublicAuditView';
 import { CivicProvider, useCivic } from './context/CivicContext';
+import { tr } from './utils/i18n';
 
 const ROLE_SHORTCUTS = {
   1: 'CITIZEN',
@@ -57,6 +58,7 @@ function WorkspaceShell() {
     selectedWard,
     setSelectedWard,
     telemetrySummary,
+    langMode,
   } = useCivic();
 
   const [shareCopied, setShareCopied] = useState(false);
@@ -152,7 +154,7 @@ function WorkspaceShell() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search NammaCivic Bengaluru..."
+              placeholder={tr('nav_searchPlaceholder', langMode)}
               aria-label="Search Bengaluru wards, streets, trucks, or ticket IDs"
               className="min-w-0 flex-1 bg-transparent text-sm text-[#202124] placeholder:text-[#70757A] focus:outline-none"
             />

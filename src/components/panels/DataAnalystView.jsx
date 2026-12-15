@@ -29,6 +29,7 @@ import {
   computeMunicipalAnalytics,
 } from '../../utils/civicAnalytics';
 import { matchesSearchAndBounds } from '../../utils/spatial';
+import { tr } from '../../utils/i18n';
 import {
   BottleneckImpactChart,
   ReliabilityTrendChart,
@@ -68,6 +69,7 @@ export default function DataAnalystView() {
     filterByMapBounds,
     mapViewportBounds,
     openCouncillorMailer,
+    langMode,
   } = useCivic();
 
   const [activeSubTab, setActiveSubTab] = useState('KPIS'); // 'KPIS' | 'BENCHMARKS' | 'DOSSIER'
@@ -186,11 +188,11 @@ export default function DataAnalystView() {
       <div className="pb-3.5">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h1 className="text-base font-medium text-[#202124]">
-              Civic Data Analyst
+            <h1 className="text-base font-medium leading-snug text-[#202124]">
+              {tr('analyst_title', langMode)}
             </h1>
-            <p className="text-xs text-[#70757A]">
-              Live Bengaluru telemetry graphs, global solver &amp; action dossier
+            <p className="text-xs leading-snug text-[#70757A]">
+              {tr('analyst_subtitle', langMode)}
             </p>
           </div>
           <span className="font-mono-data shrink-0 rounded-full bg-[#E8F0FE] px-2.5 py-1 text-[10px] font-semibold text-[#1967D2]">
@@ -573,7 +575,7 @@ export default function DataAnalystView() {
           <div className="py-3 text-xs text-[#5F6368]">
             <div className="inline-flex items-center gap-1.5 font-semibold text-[#1A73E8]">
               <Globe2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>3 Cited Playbooks for Human Officer Approval</span>
+              <span>{tr('command_playbooks', langMode)}</span>
             </div>
             <div className="mt-0.5 text-[11px] text-[#70757A]">
               Evidence, Not Enforcement: maps active telemetry patterns to proven
