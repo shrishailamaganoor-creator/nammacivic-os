@@ -1,0 +1,263 @@
+import { useEffect, useState } from 'react';
+import { Check, Info, Search, Share2, ShieldCheck, X } from 'lucide-react';
+import CivicMap from './components/CivicMap';
+import CouncillorMailModal from './components/CouncillorMailModal';
+import LoginModal from './components/LoginModal';
+import Navbar from './components/Navbar';
+import UndoToast from './components/UndoToast';
+import BBMPFleetView from './components/panels/BBMPFleetView';
+import CitizenPortal from './components/panels/CitizenPortal';
+import DataAnalystView from './components/panels/DataAnalystView';
+import GovtCommandView from './components/panels/GovtCommandView';
+import PublicAuditView from './components/panels/PublicAuditView';
+import { CivicProvider, useCivic } from './context/CivicContext';
+
+const ROLE_SHORTCUTS = {
+  1: 'CITIZEN',
+  2: 'FLEET',
+  3: 'AUDIT',
+  4: 'COMMAND',
+  5: 'ANALYST',
+};
+
+function RoleDrawer() {
+  const { activeRole } = useCivic();
+
+  switch (activeRole) {
+    case 'CITIZEN':
+      return <CitizenPortal />;
+    case 'FLEET':
+      return <BBMPFleetView />;
+    case 'AUDIT':
+      return <PublicAuditView />;
+    case 'COMMAND':
+      return <GovtCommandView />;
+    case 'ANALYST':
+      return <DataAnalystView />;
+    default:
+      return <CitizenPortal />;
+  }
+}
+
+function WorkspaceShell() {
+  const {
+    mobileView,
+    setActiveRole,
+    setIsLoginModalOpen,
+    setIsReportDrawerOpen,
+    closeCouncillorMailer,
+    dismissUndoToast,
+    setSelectedEntity,
+    undoToast,
+    searchQuery,
+    setSearchQuery,
+    filterByMapBounds,
+    setFilterByMapBounds,
+    reports,
+    selectedWard,
+    setSelectedWard,
+    telemetrySummary,
+  } = useCivic();
+
+  const [shareCopied, setShareCopied] = useState(false);
+
+  useEffect(() => {
+    const handleGlobalKeyDown = (event) => {
+      const target = event.target;
+      const tag = target?.tagName?.toUpperCase();
+      const isEditingField =
+        target?.isContentEditable ||
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT';
+
+      if (event.key === 'Escape') {
+        setIsLoginModalOpen(false);
+        setIsReportDrawerOpen(false);
+        closeCouncillorMailer();
+        dismissUndoToast();
+        setSelectedEntity(null);
+        return;
+      }
+
+      if (
+        isEditingField ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey
+      ) {
+        return;
+      }
+
+      const mappedRole = ROLE_SHORTCUTS[event.key];
+      if (mappedRole) {
+        event.preventDefault();
+        setActiveRole(mappedRole);
+      }
+    };
+
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, [
+    setActiveRole,
+    setIsLoginModalOpen,
+    setIsReportDrawerOpen,
+    closeCouncillorMailer,
+    dismissUndoToast,
+    setSelectedEntity,
+  ]);
+
+  const handleShareSnapshot = async () => {
+    const summary = `NammaCivic OS · Bengaluru (${selectedWard === 'ALL' ? 'All Wards' : selectedWard}) · ${telemetrySummary.openReports} Open Issues · ${telemetrySummary.verifiedClean} Verified Clean · ${telemetrySummary.activeTrucks} Live Tippers (${window.location.href})`;
+    try {
+      await navigator.clipboard.writeText(summary);
+      setShareCopied(true);
+      window.setTimeout(() => setShareCopied(false), 2000);
+    } catch {
+      setActiveRole('ANALYST');
+    }
+  };
+
+  return (
+    <div className="relative h-dvh w-full overflow-hidden bg-[#F1F3F4] text-[#202124]">
+      {/* Full-bleed Google Maps Daylight Canvas */}
+      <main className="fixed inset-0 z-0">
+        <CivicMap />
+      </main>
+
+      {/* Top Floating Role / Control Chips (Desktop right of sidebar; Mobile compact search + scroll pills) */}
+      <Navbar />
+
+      {/* Google Maps-Style Left-Docked White Results & Intelligence Sidebar */}
+      <aside
+        aria-label="Civic governance sidebar and action list"
+        className={`fixed top-[104px] right-2 bottom-2 left-2 z-20 flex flex-col overflow-hidden rounded-2xl border border-[#DADCE0] bg-white text-[#202124] shadow-[0_2px_10px_rgba(60,64,67,0.22)] lg:top-0 lg:right-auto lg:bottom-0 lg:left-0 lg:w-[408px] lg:rounded-none lg:border-y-0 lg:border-l-0 lg:border-r lg:shadow-[2px_0_12px_rgba(60,64,67,0.16)] ${
+          mobileView === 'PANEL' ? 'flex' : 'hidden lg:flex'
+        }`}
+      >
+        {/* Desktop Search Pill Header (Mobile already has floating top search pill) */}
+        <div className="hidden border-b border-[#E8EAED] px-4 pt-3.5 pb-2.5 lg:block">
+          <div className="flex h-11 items-center gap-2.5 rounded-full border border-[#DADCE0] bg-white px-3.5 shadow-[0_1px_3px_rgba(60,64,67,0.14)] focus-within:border-[#1A73E8] focus-within:ring-1 focus-within:ring-[#1A73E8]">
+            <div
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1A73E8] text-white"
+              title="NammaCivic OS"
+            >
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            </div>
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search NammaCivic Bengaluru..."
+              aria-label="Search Bengaluru wards, streets, trucks, or ticket IDs"
+              className="min-w-0 flex-1 bg-transparent text-sm text-[#202124] placeholder:text-[#70757A] focus:outline-none"
+            />
+            {searchQuery ? (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search query"
+                className="rounded-full p-1 text-[#5F6368] hover:bg-[#F1F3F4] hover:text-[#202124]"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            ) : (
+              <Search
+                className="h-4 w-4 shrink-0 text-[#5F6368]"
+                aria-hidden="true"
+              />
+            )}
+          </div>
+          <div className="mt-2 flex items-center justify-between px-1 text-[11px] text-[#70757A]">
+            <span className="font-semibold text-[#202124]">NammaCivic OS</span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#188038]" />
+              <span className="font-mono-data">BSWML 4,881 Sync: ACTIVE</span>
+            </span>
+          </div>
+        </div>
+
+        {/* Google Maps "Results ⓘ  Share" Bar */}
+        <div className="flex items-center justify-between border-b border-[#E8EAED] px-4 py-2.5">
+          <div className="flex items-center gap-1.5 text-sm font-medium text-[#202124]">
+            <span>Results</span>
+            <Info
+              className="h-3.5 w-3.5 text-[#70757A]"
+              aria-hidden="true"
+            />
+            <span className="font-mono-data ml-1 text-xs font-normal text-[#70757A]">
+              ({reports.length} pins)
+            </span>
+          </div>
+          <div className="flex items-center gap-3">
+            {selectedWard !== 'ALL' && (
+              <button
+                type="button"
+                onClick={() => setSelectedWard('ALL')}
+                className="text-xs font-medium text-[#1A73E8] hover:underline"
+              >
+                All Wards
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleShareSnapshot}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1A73E8] hover:text-[#1557B0]"
+            >
+              {shareCopied ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-[#188038]" />
+                  <span className="text-[#188038]">Copied</span>
+                </>
+              ) : (
+                <>
+                  <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Share</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Scrollable Google Maps List & Analysis Body */}
+        <div
+          className={`flex-1 overflow-y-auto px-4 py-3 ${
+            undoToast ? 'pb-20' : ''
+          }`}
+        >
+          <RoleDrawer />
+        </div>
+
+        {/* Sticky Bottom Google Maps Checkbox Footer */}
+        <div className="flex items-center justify-between border-t border-[#E8EAED] bg-white px-4 py-2.5 text-xs text-[#3C4043]">
+          <label className="flex cursor-pointer items-center gap-2 select-none">
+            <input
+              type="checkbox"
+              checked={filterByMapBounds}
+              onChange={(e) => setFilterByMapBounds(e.target.checked)}
+              className="h-4 w-4 rounded border-[#DADCE0] accent-[#1A73E8]"
+            />
+            <span>Update results when map moves</span>
+          </label>
+          {filterByMapBounds && (
+            <span className="font-mono-data text-[10px] font-semibold text-[#1A73E8]">
+              VIEWPORT ON
+            </span>
+          )}
+        </div>
+      </aside>
+
+      <LoginModal />
+      <CouncillorMailModal />
+      <UndoToast />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <CivicProvider>
+      <WorkspaceShell />
+    </CivicProvider>
+  );
+}
