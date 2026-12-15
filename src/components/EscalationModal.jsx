@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   Copy,
@@ -133,9 +134,9 @@ export default function EscalationModal({ report, openedAtMs, onClose }) {
     URL.revokeObjectURL(url);
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/35 p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby="escalation-modal-title"
@@ -273,6 +274,7 @@ export default function EscalationModal({ report, openedAtMs, onClose }) {
           </section>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

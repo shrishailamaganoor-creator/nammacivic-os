@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CheckCircle2, QrCode, ScanLine, ShieldCheck, X } from 'lucide-react';
 import { useCivic } from '../context/CivicContext';
 import { tr } from '../utils/i18n';
@@ -157,9 +158,9 @@ export default function QrScannerModal({
     onClose?.();
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-3 backdrop-blur-xs"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/45 p-3 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby="qr-scanner-modal-title"
@@ -268,6 +269,7 @@ export default function QrScannerModal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

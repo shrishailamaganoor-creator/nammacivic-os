@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Camera,
   Check,
@@ -572,7 +573,7 @@ export default function GeoCameraModal({
     onClose?.();
   };
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[70] flex items-center justify-center bg-black/65 p-3 backdrop-blur-xs"
       role="dialog"
@@ -794,6 +795,7 @@ export default function GeoCameraModal({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
