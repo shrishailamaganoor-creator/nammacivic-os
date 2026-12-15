@@ -381,9 +381,9 @@ export default function GeoCameraModal({
     };
   }, [isOpen, fallbackLat, fallbackLng]);
 
-  // Animate Simulated Field Camera Viewfinder when in SIMULATED mode
+  // Animate Simulated Field Camera Viewfinder when in SIMULATED or INITIALIZING mode
   useEffect(() => {
-    if (!isOpen || cameraMode !== 'SIMULATED' || capturedPreview) {
+    if (!isOpen || cameraMode === 'LIVE_VIDEO' || capturedPreview) {
       return undefined;
     }
     let tick = 0;
