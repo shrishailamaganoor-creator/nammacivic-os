@@ -121,20 +121,24 @@ function WorkspaceShell() {
   return (
     <div className="relative h-dvh w-full overflow-hidden bg-[#F1F3F4] text-[#202124]">
       {/* Full-bleed Google Maps Daylight Canvas */}
-      <main className="fixed inset-0 z-0">
+      <main className="fixed inset-0 z-0 h-dvh w-full">
         <CivicMap />
       </main>
 
       {/* Top Floating Role / Control Chips (Desktop right of sidebar; Mobile compact search + scroll pills) */}
       <Navbar />
 
-      {/* Google Maps-Style Left-Docked White Results & Intelligence Sidebar */}
+      {/* Google Maps-Style Left Sidebar (Desktop) / Split Bottom Sheet (Mobile so map stays visible above) */}
       <aside
         aria-label="Civic governance sidebar and action list"
-        className={`fixed top-[104px] right-2 bottom-2 left-2 z-20 flex flex-col overflow-hidden rounded-2xl border border-[#DADCE0] bg-white text-[#202124] shadow-[0_2px_10px_rgba(60,64,67,0.22)] lg:top-0 lg:right-auto lg:bottom-0 lg:left-0 lg:w-[408px] lg:rounded-none lg:border-y-0 lg:border-l-0 lg:border-r lg:shadow-[2px_0_12px_rgba(60,64,67,0.16)] ${
+        className={`fixed top-[42dvh] right-0 bottom-0 left-0 z-20 flex flex-col overflow-hidden rounded-t-2xl border-t border-[#DADCE0] bg-white text-[#202124] shadow-[0_-6px_24px_rgba(60,64,67,0.22)] lg:top-0 lg:right-auto lg:bottom-0 lg:left-0 lg:w-[408px] lg:rounded-none lg:border-t-0 lg:border-r lg:shadow-[2px_0_12px_rgba(60,64,67,0.16)] ${
           mobileView === 'PANEL' ? 'flex' : 'hidden lg:flex'
         }`}
       >
+        {/* Mobile Sheet Grabber Handle */}
+        <div className="flex justify-center pt-2 pb-0.5 lg:hidden" aria-hidden="true">
+          <span className="h-1 w-9 rounded-full bg-[#DADCE0]" />
+        </div>
         {/* Desktop Search Pill Header (Mobile already has floating top search pill) */}
         <div className="hidden border-b border-[#E8EAED] px-4 pt-3.5 pb-2.5 lg:block">
           <div className="flex h-11 items-center gap-2.5 rounded-full border border-[#DADCE0] bg-white px-3.5 shadow-[0_1px_3px_rgba(60,64,67,0.14)] focus-within:border-[#1A73E8] focus-within:ring-1 focus-within:ring-[#1A73E8]">

@@ -346,12 +346,13 @@ export default function CivicMap() {
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#F5F5F3]">
-      <div className="relative z-0 h-full w-full isolate">
+      <div className="relative z-0 h-full min-h-dvh w-full isolate">
         <MapContainer
           center={BENGALURU_CENTER}
           zoom={BENGALURU_DEFAULT_ZOOM}
           zoomControl={false}
           scrollWheelZoom
+          style={{ height: '100%', width: '100%' }}
           className="z-0 h-full w-full"
         >
           <ZoomControl position="bottomright" />
@@ -882,7 +883,11 @@ export default function CivicMap() {
       )}
 
       {/* Google Maps-Style Bottom-Left Layers Thumbnail + Civic Layer Pills */}
-      <div className="pointer-events-auto fixed bottom-6 left-3 z-20 flex max-w-[calc(100vw-68px)] flex-col gap-2 sm:bottom-4 sm:left-4 lg:left-[424px] lg:max-w-[calc(100vw-490px)]">
+      <div
+        className={`pointer-events-auto fixed bottom-6 left-3 z-20 max-w-[calc(100vw-68px)] flex-col gap-2 sm:bottom-4 sm:left-4 lg:left-[424px] lg:flex lg:max-w-[calc(100vw-490px)] ${
+          mobileView === 'PANEL' ? 'hidden' : 'flex'
+        }`}
+      >
         {/* Google Maps "Map Type & Civic Details" Popover */}
         {showLayersMenu && (
           <div
