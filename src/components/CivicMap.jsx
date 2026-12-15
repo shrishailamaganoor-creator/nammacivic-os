@@ -714,6 +714,19 @@ export default function CivicMap() {
                         EDGE CAMERA FLAGGED · DPDP BLURRED
                       </div>
                     )}
+                    {report.sealedEvidence && (
+                      <div
+                        className={`font-mono-data mt-1 inline-block rounded-md border px-1.5 py-0.5 text-[9px] font-semibold ${
+                          (report.upvotes || 1) >= 2
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                            : 'border-amber-200 bg-amber-50 text-amber-800'
+                        }`}
+                      >
+                        {(report.upvotes || 1) >= 2
+                          ? 'UNSEALED WARD EVIDENCE (2+ SIGNALS)'
+                          : 'SEALED EVIDENCE PACKET (OPENS AT 2 SIGNALS)'}
+                      </div>
+                    )}
                     <div className="mt-2 flex items-center justify-between border-t border-black/[0.06] pt-2 text-[11px]">
                       <span className="font-mono-data text-[#52525B]">
                         {report.upvotes} upvotes · {report.agency}

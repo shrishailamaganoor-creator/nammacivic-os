@@ -28,12 +28,23 @@ export const BENGALURU_DEFAULT_ZOOM = 12;
 
 const CivicContext = createContext(null);
 
+function getTodayLocalKey() {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
 function loadPersistedState() {
   const seed = createSeedData();
   try {
     const raw = window.localStorage.getItem(CIVIC_STORAGE_KEY);
     if (!raw) {
-      return { ...seed, authSession: null };
+      return {
+        ...seed,
+        offlineQueue: [],
+        extortionDailyLog: null,
+        authSession: null,
+      };
     }
     const parsed = JSON.parse(raw);
     if (
@@ -44,7 +55,12 @@ function loadPersistedState() {
       !Array.isArray(parsed.wards) ||
       !Array.isArray(parsed.bwgLogs)
     ) {
-      return { ...seed, authSession: null };
+      return {
+        ...seed,
+        offlineQueue: [],
+        extortionDailyLog: null,
+        authSession: null,
+      };
     }
     const hydratedWards = parsed.wards.map((w) => {
       const fallback = seed.wards.find(
@@ -76,10 +92,19 @@ function loadPersistedState() {
         singaporeDuctBins: false,
         tokyoPrecision: false,
       },
+      offlineQueue: Array.isArray(parsed.offlineQueue)
+        ? parsed.offlineQueue
+        : [],
+      extortionDailyLog: parsed.extortionDailyLog ?? null,
       authSession: parsed.authSession ?? null,
     };
   } catch {
-    return { ...seed, authSession: null };
+    return {
+      ...seed,
+      offlineQueue: [],
+      extortionDailyLog: null,
+      authSession: null,
+    };
   }
 }
 
@@ -133,6 +158,12 @@ export function CivicProvider({ children }) {
   const [baseMapStyle, setBaseMapStyle] = useState('DEFAULT');
   const [showSatLabels, setShowSatLabels] = useState(true);
   const [councillorModalTarget, setCouncillorModalTarget] = useState(null);
+  const [browserOnline, setBrowserOnline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true,
+  );
+  const [simulatedOffline, setSimulatedOffline] = useState(false);
+
+  const effectiveOnline = browserOnline && !simulatedOffline;
 
   // Persist domain state + optional session to localStorage
   useEffect(() => {
@@ -142,6 +173,50 @@ export function CivicProvider({ children }) {
       // Ignore quota issues in constrained environments
     }
   }, [civicState]);
+
+  const flushQueueNow = useCallback(() => {
+    const queuedCount = civicState.offlineQueue?.length || 0;
+    if (queuedCount === 0) return 0;
+    const syncedAt = getLocalIsoTimestamp();
+    setCivicState((prev) => {
+      const pending = prev.offlineQueue || [];
+      if (pending.length === 0) return prev;
+      const syncedRecords = pending.map((item) => ({
+        ...item,
+        syncStatus: 'SYNCED',
+        syncedFromOfflineQueue: true,
+        syncedAt,
+      }));
+      return {
+        ...prev,
+        reports: [...syncedRecords, ...prev.reports],
+        offlineQueue: [],
+      };
+    });
+    setUndoToast({
+      id: `offline-sync-${Date.now()}`,
+      message: `Auto-Synced ${queuedCount} Offline Report${queuedCount > 1 ? 's' : ''}`,
+      detail: 'Evidence packets uploaded cleanly to Bengaluru civic ledger',
+    });
+    return queuedCount;
+  }, [civicState.offlineQueue?.length]);
+
+  // Listen to browser online/offline connectivity transitions
+  useEffect(() => {
+    const handleOnline = () => {
+      setBrowserOnline(true);
+      if (!simulatedOffline) {
+        flushQueueNow();
+      }
+    };
+    const handleOffline = () => setBrowserOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [simulatedOffline, flushQueueNow]);
 
   // Simulate Live Stream: advances truck coordinates and timestamps every 3 seconds when ON
   useEffect(() => {
@@ -257,6 +332,19 @@ export function CivicProvider({ children }) {
     setLiveStreamEnabled((prev) => !prev);
   }, []);
 
+  const toggleSimulatedOffline = useCallback(() => {
+    const nextOffline = !simulatedOffline;
+    setSimulatedOffline(nextOffline);
+    if (!nextOffline && browserOnline) {
+      flushQueueNow();
+    }
+  }, [simulatedOffline, browserOnline, flushQueueNow]);
+
+  const flushOfflineQueue = useCallback(() => {
+    if (!effectiveOnline) return 0;
+    return flushQueueNow();
+  }, [effectiveOnline, flushQueueNow]);
+
   const resetDemoData = useCallback(() => {
     try {
       window.localStorage.removeItem(CIVIC_STORAGE_KEY);
@@ -266,11 +354,14 @@ export function CivicProvider({ children }) {
     const freshSeed = createSeedData();
     setCivicState({
       ...freshSeed,
+      offlineQueue: [],
+      extortionDailyLog: null,
       authSession: null,
     });
     setSelectedWard('ALL');
     setSelectedEntity(null);
     setLiveStreamEnabled(false);
+    setSimulatedOffline(false);
     setSelectedStreetId(STREET_PRESETS[0].id);
     setCitizenDraftPin(null);
     setOptimizedRoute(null);
@@ -300,9 +391,20 @@ export function CivicProvider({ children }) {
       const target = civicState.reports.find((r) => r.id === reportId);
       setCivicState((prev) => ({
         ...prev,
-        reports: prev.reports.map((r) =>
-          r.id === reportId ? { ...r, upvotes: (r.upvotes || 0) + 1 } : r,
-        ),
+        reports: prev.reports.map((r) => {
+          if (r.id !== reportId) return r;
+          const nextUpvotes = (r.upvotes || 0) + 1;
+          return {
+            ...r,
+            upvotes: nextUpvotes,
+            independentSignals: r.sealedEvidence ? nextUpvotes : r.independentSignals,
+            sealedStatus: r.sealedEvidence
+              ? nextUpvotes >= 2
+                ? 'UNSEALED_FOR_VIGILANCE'
+                : 'SEALED_1_OF_2'
+              : r.sealedStatus,
+          };
+        }),
       }));
 
       if (options.enableUndo) {
@@ -314,11 +416,20 @@ export function CivicProvider({ children }) {
           onUndo: () => {
             setCivicState((curr) => ({
               ...curr,
-              reports: curr.reports.map((r) =>
-                r.id === reportId
-                  ? { ...r, upvotes: Math.max(0, (r.upvotes || 1) - 1) }
-                  : r,
-              ),
+              reports: curr.reports.map((r) => {
+                if (r.id !== reportId) return r;
+                const reverted = Math.max(0, (r.upvotes || 1) - 1);
+                return {
+                  ...r,
+                  upvotes: reverted,
+                  independentSignals: r.sealedEvidence ? reverted : r.independentSignals,
+                  sealedStatus: r.sealedEvidence
+                    ? reverted >= 2
+                      ? 'UNSEALED_FOR_VIGILANCE'
+                      : 'SEALED_1_OF_2'
+                    : r.sealedStatus,
+                };
+              }),
             }));
           },
         });
@@ -327,49 +438,157 @@ export function CivicProvider({ children }) {
     [civicState.reports],
   );
 
-  const addReport = useCallback((reportInput) => {
-    const createdAt = getLocalIsoTimestamp();
-    const newId =
-      reportInput.id ||
-      `NC-2026-${Math.floor(1000 + Math.random() * 9000)}`;
-    const record = {
-      status: 'OPEN',
-      upvotes: 1,
-      escalatedToCouncillorCount: 0,
-      afterPhoto: null,
-      resolvedAt: null,
-      slaHoursRemaining: 12,
-      rejectionReason: null,
-      createdAt,
-      ...reportInput,
-      id: newId,
-    };
-    setCivicState((prev) => ({
-      ...prev,
-      reports: [record, ...prev.reports],
-    }));
-    return record;
-  }, []);
+  const addReport = useCallback(
+    (reportInput, options = {}) => {
+      const createdAt = getLocalIsoTimestamp();
+      const newId =
+        reportInput.id ||
+        `NC-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+      const shouldQueueOffline = Boolean(options.queueIfOffline && !effectiveOnline);
 
-  const resolveReport = useCallback((reportId, { afterPhoto, officerEmail } = {}) => {
-    const resolvedAt = getLocalIsoTimestamp();
-    setCivicState((prev) => ({
-      ...prev,
-      reports: prev.reports.map((r) =>
-        r.id === reportId
-          ? {
-              ...r,
-              status: 'VERIFIED_CLEAN',
-              afterPhoto: afterPhoto ?? r.afterPhoto,
-              officerEmail: officerEmail ?? r.officerEmail,
-              resolvedAt,
-              slaHoursRemaining: 0,
-              rejectionReason: null,
-            }
-          : r,
-      ),
-    }));
-  }, []);
+      const record = {
+        status: 'OPEN',
+        upvotes: 1,
+        escalatedToCouncillorCount: 0,
+        afterPhoto: null,
+        resolvedAt: null,
+        slaHoursRemaining: 12,
+        rejectionReason: null,
+        createdAt,
+        syncStatus: shouldQueueOffline ? 'QUEUED_OFFLINE' : 'SYNCED',
+        ...reportInput,
+        id: newId,
+      };
+
+      if (shouldQueueOffline) {
+        const queuedRecord = {
+          ...record,
+          queuedAt: createdAt,
+          syncStatus: 'QUEUED_OFFLINE',
+        };
+        setCivicState((prev) => ({
+          ...prev,
+          offlineQueue: [queuedRecord, ...(prev.offlineQueue || [])],
+        }));
+        return { ...queuedRecord, queuedOffline: true };
+      }
+
+      setCivicState((prev) => ({
+        ...prev,
+        reports: [record, ...prev.reports],
+      }));
+      return { ...record, queuedOffline: false };
+    },
+    [effectiveOnline],
+  );
+
+  const todayLocalKey = getTodayLocalKey();
+  const extortionDailyLimitReached =
+    civicState.extortionDailyLog?.dateKey === todayLocalKey &&
+    (civicState.extortionDailyLog?.count || 0) >= 1;
+
+  const fileSealedExtortionPacket = useCallback(
+    (packetInput) => {
+      const todayKey = getTodayLocalKey();
+      const alreadyFiledToday =
+        civicState.extortionDailyLog?.dateKey === todayKey &&
+        (civicState.extortionDailyLog?.count || 0) >= 1;
+
+      if (alreadyFiledToday) {
+        return {
+          blocked: true,
+          reason:
+            'Daily device rate limit reached (1 sealed extortion packet/day per device) to prevent spam or coordinated harassment.',
+        };
+      }
+
+      const hashHex = Date.now().toString(16).slice(-12).padStart(16, 'e');
+      const createdAt = getLocalIsoTimestamp();
+      const shouldQueueOffline = !effectiveOnline;
+      const newId = `NC-EXP-${Math.floor(1000 + Math.random() * 9000)}`;
+
+      const record = {
+        id: newId,
+        category: 'ILLEGAL_FEE',
+        ward: packetInput.ward,
+        wardNumber: packetInput.wardNumber,
+        streetName: `${packetInput.streetName} · Sealed Evidence Packet`,
+        lat: packetInput.lat,
+        lng: packetInput.lng,
+        status: 'OPEN',
+        upvotes: 1,
+        escalatedToCouncillorCount: 0,
+        sealedEvidence: true,
+        sealedStatus: 'SEALED_1_OF_2',
+        independentSignals: 1,
+        feeTierSelected: packetInput.feeTierSelected,
+        demandedAmountInr: packetInput.demandedAmountInr || null,
+        voiceNoteTranscript: packetInput.voiceNoteTranscript || null,
+        voiceDurationSec: packetInput.voiceDurationSec || 0,
+        imageHash: packetInput.imageHash || `phash:${hashHex}`,
+        beforePhoto:
+          packetInput.receiptPhotoUrl ||
+          createCivicPhotoUri({
+            mode: 'FEE',
+            title: `SEALED PACKET · ${packetInput.feeTierSelected}`,
+            ward: `WARD ${packetInput.wardNumber} · ${packetInput.ward.toUpperCase()}`,
+            subtitle: 'OPENS AFTER 2 INDEPENDENT WARD SIGNALS · NO WORKER NAMED',
+            stamp: `SEALED-1/2 · HASH ${hashHex.slice(0, 8)}`,
+            accent: '#D97706',
+          }),
+        afterPhoto: null,
+        agency: 'BBMP',
+        createdAt,
+        resolvedAt: null,
+        slaHoursRemaining: 24,
+        officerEmail: `vigilance.${packetInput.ward.toLowerCase().replace(/\s+/g, '')}@bbmp.gov.in`,
+        rejectionReason: null,
+        syncStatus: shouldQueueOffline ? 'QUEUED_OFFLINE' : 'SYNCED',
+      };
+
+      setCivicState((prev) => ({
+        ...prev,
+        extortionDailyLog: { dateKey: todayKey, count: 1 },
+        offlineQueue: shouldQueueOffline
+          ? [{ ...record, queuedAt: createdAt }, ...(prev.offlineQueue || [])]
+          : prev.offlineQueue || [],
+        reports: shouldQueueOffline
+          ? prev.reports
+          : [record, ...prev.reports],
+      }));
+
+      return {
+        blocked: false,
+        report: record,
+        queuedOffline: shouldQueueOffline,
+      };
+    },
+    [civicState.extortionDailyLog, effectiveOnline],
+  );
+
+  const resolveReport = useCallback(
+    (reportId, { afterPhoto, officerEmail, verificationMeta } = {}) => {
+      const resolvedAt = getLocalIsoTimestamp();
+      setCivicState((prev) => ({
+        ...prev,
+        reports: prev.reports.map((r) =>
+          r.id === reportId
+            ? {
+                ...r,
+                status: 'VERIFIED_CLEAN',
+                afterPhoto: afterPhoto ?? r.afterPhoto,
+                officerEmail: officerEmail ?? r.officerEmail,
+                verificationMeta: verificationMeta ?? r.verificationMeta ?? null,
+                resolvedAt,
+                slaHoursRemaining: 0,
+                rejectionReason: null,
+              }
+            : r,
+        ),
+      }));
+    },
+    [],
+  );
 
   const rejectReport = useCallback(
     (reportId, rejectionReason, officerEmail, rejectionPhoto) => {
@@ -755,6 +974,13 @@ export function CivicProvider({ children }) {
       liveStreamEnabled,
       toggleLiveStream,
       lastStreamTick,
+      effectiveOnline,
+      simulatedOffline,
+      toggleSimulatedOffline,
+      offlineQueue: civicState.offlineQueue || [],
+      flushOfflineQueue,
+      extortionDailyLimitReached,
+      fileSealedExtortionPacket,
       isLoginModalOpen,
       setIsLoginModalOpen,
       mobileView,
@@ -807,6 +1033,12 @@ export function CivicProvider({ children }) {
       liveStreamEnabled,
       toggleLiveStream,
       lastStreamTick,
+      effectiveOnline,
+      simulatedOffline,
+      toggleSimulatedOffline,
+      flushOfflineQueue,
+      extortionDailyLimitReached,
+      fileSealedExtortionPacket,
       isLoginModalOpen,
       mobileView,
       resetDemoData,

@@ -710,7 +710,7 @@ export function buildExecutiveDossier(analytics) {
       (p, i) => `   ${i + 1}. ${p.actionText} [${p.metricText}]`,
     ),
     '',
-    '7. MATCHED GLOBAL SOLUTIONS ("SOLVED ELSEWHERE" PLAN):',
+    '7. 3 CITED PLAYBOOKS FOR HUMAN OFFICER APPROVAL (EVIDENCE, NOT ENFORCEMENT):',
     ...analytics.globalMatches.map(
       (m) => `   - ${m.benchmarkCity} (${m.benchmarkModel}) -> ${m.problemTitle} [${m.detectedStatus}]`,
     ),
@@ -763,7 +763,7 @@ export function buildExecutiveDossier(analytics) {
     <ul>${analytics.seriousness.wards.map((w) => `<li>W${w.wardNumber} ${escapeHtml(w.wardName)}: <strong>${w.score}/100 (${escapeHtml(w.label)})</strong> — Open ${w.openCount}, Verified ${w.verifiedCount}, Pickup ${w.pickupScorePct}%</li>`).join('')}</ul>
     <h2>Unresolved Water / Drainage &amp; Road-Cut Hotspots</h2>
     <ul>${analytics.waterDrainage.items.filter((i) => !i.resolved).map((i) => `<li>W${i.wardNumber} ${escapeHtml(i.ward)} — ${escapeHtml(i.title)} (${escapeHtml(i.detail)})</li>`).join('') || '<li>All tracked corridors resolved/locked.</li>'}</ul>
-    <h2>Global Benchmark Adoption Plan</h2>
+    <h2>3 Cited Playbooks for Human Officer Approval</h2>
     <ul>${analytics.globalMatches.map((m) => `<li><strong>${escapeHtml(m.benchmarkCity)}</strong> (${escapeHtml(m.benchmarkModel)}) for <em>${escapeHtml(m.problemTitle)}</em> — ${escapeHtml(m.detectedStatus)}</li>`).join('')}</ul>
   </div>
 </body>
@@ -785,16 +785,16 @@ export function buildExecutiveDossier(analytics) {
 export function buildNegligenceBlast(target, analytics) {
   if (!target) return null;
   const istNow = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
-  const subject = `[NEGLIGENCE AUDIT] Ward ${target.wardNumber} (${target.ward}) · ${target.title}`;
+  const subject = `[EVIDENCE ACCOUNTABILITY NOTICE] Ward ${target.wardNumber} (${target.ward}) · ${target.title}`;
 
   const publicBlast = [
-    `PUBLIC ACCOUNTABILITY BLAST | ${istNow} IST`,
+    `EVIDENCE ACCOUNTABILITY NOTICE | ${istNow} IST`,
     `Target: ${target.title}`,
     `Ward: Ward ${target.wardNumber} (${target.ward})`,
     `GPS Pin: ${target.coordsText} (https://maps.google.com/?q=${target.coordsText.replace(/\s+/g, '')})`,
     `Telemetry Finding: ${target.metric}`,
     `City Govt Seriousness Index: ${analytics.seriousness.cityScore}/100`,
-    `Demanding verified After-photo remediation & payout holdback until GPS SLA compliance. @BBMPCOMM @BSWML_BLR #NammaCivicOS`,
+    `Evidence logged for human officer review & geotagged After-photo remediation. @BBMPCOMM @BSWML_BLR #NammaCivicOS`,
   ].join('\n');
 
   const officialEmailBody = [

@@ -7,6 +7,8 @@ import {
   Search,
   ShieldCheck,
   UserCheck,
+  Wifi,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { ROLES, useCivic } from '../context/CivicContext';
@@ -35,6 +37,10 @@ export default function Navbar() {
     setMobileView,
     searchQuery,
     setSearchQuery,
+    effectiveOnline,
+    simulatedOffline,
+    toggleSimulatedOffline,
+    offlineQueue,
   } = useCivic();
 
   return (
@@ -78,6 +84,32 @@ export default function Navbar() {
         </nav>
 
         <div className="pointer-events-auto flex items-center gap-1.5">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={!effectiveOnline}
+            onClick={toggleSimulatedOffline}
+            title="Toggle Offline Mode to test localStorage auto-sync queue"
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-medium shadow-[0_1px_3px_rgba(60,64,67,0.3)] transition-colors ${
+              !effectiveOnline
+                ? 'bg-[#FEF7E0] text-[#B06000]'
+                : 'bg-white text-[#202124] hover:bg-[#F8F9FA]'
+            }`}
+          >
+            {effectiveOnline ? (
+              <Wifi className="h-3.5 w-3.5 text-[#188038]" />
+            ) : (
+              <WifiOff className="h-3.5 w-3.5 text-[#B06000]" />
+            )}
+            <span>
+              {effectiveOnline
+                ? offlineQueue.length > 0
+                  ? `Syncing (${offlineQueue.length})`
+                  : 'Online'
+                : `Offline${offlineQueue.length > 0 ? ` · Q:${offlineQueue.length}` : ''}`}
+            </span>
+          </button>
+
           <button
             type="button"
             role="switch"
@@ -156,6 +188,36 @@ export default function Navbar() {
               </button>
             )}
           </div>
+          <button
+            type="button"
+            onClick={toggleSimulatedOffline}
+            aria-label={
+              effectiveOnline
+                ? 'Simulate Offline Mode'
+                : 'Go Online and Auto-Sync Queue'
+            }
+            title={
+              simulatedOffline
+                ? 'Simulated Offline ON — tap to reconnect'
+                : 'Online — tap to test Offline Sync Queue'
+            }
+            className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium ${
+              !effectiveOnline
+                ? 'bg-[#FEF7E0] text-[#B06000]'
+                : 'bg-[#F1F3F4] text-[#5F6368]'
+            }`}
+          >
+            {effectiveOnline ? (
+              <Wifi className="h-3 w-3 text-[#188038]" />
+            ) : (
+              <WifiOff className="h-3 w-3 text-[#B06000]" />
+            )}
+            {offlineQueue.length > 0 && (
+              <span className="font-mono-data text-[10px] font-semibold">
+                {offlineQueue.length}
+              </span>
+            )}
+          </button>
           <button
             type="button"
             onClick={toggleLiveStream}

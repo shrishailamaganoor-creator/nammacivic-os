@@ -239,7 +239,7 @@ export default function DataAnalystView() {
         >
           {[
             { id: 'KPIS', label: 'Charts & KPIs' },
-            { id: 'BENCHMARKS', label: `Global (${activeUnsolvedCount})` },
+            { id: 'BENCHMARKS', label: `Playbooks (${activeUnsolvedCount})` },
             { id: 'DOSSIER', label: '1-Click Report' },
           ].map((tab) => {
             const active = activeSubTab === tab.id;
@@ -567,15 +567,18 @@ export default function DataAnalystView() {
         </div>
       )}
 
-      {/* TAB 2: SOLVED ELSEWHERE GLOBAL BENCHMARK MATCHER */}
+      {/* TAB 2: 3 CITED PLAYBOOKS FOR HUMAN OFFICER APPROVAL */}
       {activeSubTab === 'BENCHMARKS' && (
         <div className="divide-y divide-[#E8EAED]">
           <div className="py-3 text-xs text-[#5F6368]">
-            <span className="inline-flex items-center gap-1.5 font-medium text-[#1A73E8]">
-              <Globe2 className="h-4 w-4" aria-hidden="true" />
-              &ldquo;Solved Elsewhere&rdquo; Matcher:
-            </span>{' '}
-            Pairs active Bengaluru failure modes against proven global SOPs.
+            <div className="inline-flex items-center gap-1.5 font-semibold text-[#1A73E8]">
+              <Globe2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>3 Cited Playbooks for Human Officer Approval</span>
+            </div>
+            <div className="mt-0.5 text-[11px] text-[#70757A]">
+              Evidence, Not Enforcement: maps active telemetry patterns to proven
+              global SOPs for authorized BBMP/BSWML officer sign-off.
+            </div>
           </div>
 
           {analytics.globalMatches.map((match) => {
@@ -782,15 +785,15 @@ export default function DataAnalystView() {
             )}
           </section>
 
-          {/* 1-Click Report Negligence / Public Blast */}
+          {/* 1-Click Evidence Accountability Notice */}
           <section className="space-y-3 py-3.5">
             <div className="flex items-center justify-between gap-2">
               <h2 className="inline-flex items-center gap-1.5 text-sm font-medium text-[#202124]">
                 <Flame className="h-4 w-4 text-[#D93025]" aria-hidden="true" />
-                Report Negligence / Public Blast
+                Evidence Accountability Notice
               </h2>
               <span className="text-[11px] font-medium text-[#D93025]">
-                Geotagged
+                Evidence Logged
               </span>
             </div>
 

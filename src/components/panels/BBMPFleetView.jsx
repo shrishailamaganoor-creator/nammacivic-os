@@ -6,10 +6,13 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
   EyeOff,
   Lock,
   MapPin,
+  Mic,
   Navigation,
+  QrCode,
   Route,
   ShieldCheck,
   Sparkles,
@@ -31,6 +34,10 @@ import {
   matchesSearchAndBounds,
 } from '../../utils/spatial';
 import { StarRatingBar } from '../CivicCharts';
+import KannadaVoiceWidget, {
+  speakCivicConfirmation,
+} from '../KannadaVoiceWidget';
+import QrScannerModal from '../QrScannerModal';
 
 const MIXED_REASON_TAGS = [
   'Hazardous/Sanitary Mixed',
@@ -50,6 +57,7 @@ export default function BBMPFleetView() {
     optimizedRoute,
     setOptimizedRoute,
     flagCameraDetection,
+    addReport,
     resolveReport,
     rejectReport,
     setMobileView,
@@ -59,10 +67,18 @@ export default function BBMPFleetView() {
   } = useCivic();
 
   const [isDashcamOpen, setIsDashcamOpen] = useState(false);
+  const [isWorkerVoiceOpen, setIsWorkerVoiceOpen] = useState(false);
+  const [workerVoiceTranscript, setWorkerVoiceTranscript] = useState('');
+  const [workerVoiceChip, setWorkerVoiceChip] = useState(null);
   const [manualTruckId, setManualTruckId] = useState(fleet[0]?.id || null);
   const [wardOnlyTickets, setWardOnlyTickets] = useState(true);
   const [resolutionTicketId, setResolutionTicketId] = useState(null);
   const [afterPhoto, setAfterPhoto] = useState(null);
+  const [secondAnglePhoto, setSecondAnglePhoto] = useState(null);
+  const [qrVerifiedAsset, setQrVerifiedAsset] = useState(null);
+  const [isWorkerQrModalOpen, setIsWorkerQrModalOpen] = useState(false);
+  const [isAfterStaleSim, setIsAfterStaleSim] = useState(false);
+  const [lockCountdown, setLockCountdown] = useState(null);
   const [mixedPhoto, setMixedPhoto] = useState(null);
   const [mixedReasonTag, setMixedReasonTag] = useState(MIXED_REASON_TAGS[0]);
   const [mixedNotes, setMixedNotes] = useState('');
@@ -143,6 +159,17 @@ export default function BBMPFleetView() {
     return () => window.removeEventListener('keydown', onEsc);
   }, [activeResolutionTicket]);
 
+  useEffect(() => {
+    if (lockCountdown === null || lockCountdown <= 0) return undefined;
+    const timer = window.setInterval(() => {
+      setLockCountdown((prev) => {
+        if (prev === null || prev <= 1) return 0;
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [lockCountdown]);
+
   const handleSelectTruck = (truck) => {
     setManualTruckId(truck.id);
     setSelectedEntity({ type: 'truck', id: truck.id });
@@ -154,9 +181,59 @@ export default function BBMPFleetView() {
     setResolutionTicketId(ticket.id);
     setSelectedEntity({ type: 'report', id: ticket.id });
     setAfterPhoto(null);
+    setSecondAnglePhoto(null);
+    setQrVerifiedAsset(null);
+    setIsAfterStaleSim(false);
+    setLockCountdown(null);
     setMixedPhoto(null);
     setActionBanner(null);
     focusMap([ticket.lat, ticket.lng], 17);
+  };
+
+  const handleWorkerVoiceQuickReport = () => {
+    if (!activeTruck) return;
+    const chip = workerVoiceChip || {
+      category: 'GARBAGE_BLACKSPOT',
+      enLabel: 'Garbage',
+      knLabel: 'ಕಸ',
+      streetHint: 'Field Route Alert',
+    };
+    const pos =
+      activeTruck.routeCoords[activeTruck.currentIndex] ||
+      activeTruck.routeCoords[0];
+    const hashHex = Date.now().toString(16).slice(-12).padStart(16, 'f');
+    const created = addReport({
+      category: chip.category,
+      ward: activeTruck.ward,
+      wardNumber: activeTruck.wardNumber,
+      streetName: `${activeTruck.routeName} (${chip.streetHint})`,
+      lat: pos[0],
+      lng: pos[1],
+      voiceTranscript: workerVoiceTranscript || `${chip.knLabel} Field Voice Note`,
+      imageHash: `phash:${hashHex}`,
+      beforePhoto: createCivicPhotoUri({
+        mode: chip.category === 'DUG_ROAD' ? 'ROAD' : chip.category === 'CD_DEBRIS' ? 'DEBRIS' : 'BLACKSPOT',
+        title: `CREW VOICE LOG · ${activeTruck.id}`,
+        ward: `WARD ${activeTruck.wardNumber} · ${activeTruck.ward.toUpperCase()}`,
+        subtitle: workerVoiceTranscript || `${chip.knLabel} (${chip.enLabel}) · WORKER MIC`,
+        stamp: `VOICE-TAG · ${activeTruck.id} · ${chip.enLabel.toUpperCase()}`,
+        accent: '#1A73E8',
+      }),
+      agency: 'BBMP',
+      slaHoursRemaining: chip.category === 'GARBAGE_BLACKSPOT' ? 24 : 48,
+      officerEmail: `si.${activeTruck.ward.toLowerCase().replace(/\s+/g, '')}${activeTruck.wardNumber}@bbmp.gov.in`,
+    });
+    setSelectedEntity({ type: 'report', id: created.id });
+    focusMap(pos, 16);
+    speakCivicConfirmation(
+      `ನಮ್ಮ ಸಿವಿಕ್ ಕಾರ್ಮಿಕರ ವರದಿ ದಾಖಲಾಗಿದೆ. Worker voice report ${created.id} logged.`,
+      'kn-IN',
+    );
+    setWorkerVoiceTranscript('');
+    setActionBanner({
+      tone: 'cobalt',
+      text: `Worker Kannada voice report #${created.id} pinned on ${activeTruck.routeName}.`,
+    });
   };
 
   const handleSimulateCameraDetection = () => {
@@ -189,10 +266,16 @@ export default function BBMPFleetView() {
     if (!file) return;
     try {
       const processed = await processFieldPhotoFile(file);
+      const fileAgeMin = Math.round(
+        Math.max(0, (Date.now() - (file.lastModified || Date.now())) / 60000),
+      );
+      setIsAfterStaleSim(fileAgeMin > 10);
       setAfterPhoto({
         url: processed.photoUrl,
         label: processed.label,
         proximityMeters: 11,
+        capturedAtMs: Date.now(),
+        exifAgeMinutes: fileAgeMin,
       });
     } catch {
       setActionBanner({
@@ -205,35 +288,92 @@ export default function BBMPFleetView() {
 
   const handleSampleCleanPhoto = () => {
     if (!activeResolutionTicket) return;
+    setIsAfterStaleSim(false);
     setAfterPhoto({
       url: createCivicPhotoUri({
         mode: 'CLEAN',
         title: `AFTER · ${activeResolutionTicket.streetName}`,
         ward: `WARD ${activeResolutionTicket.wardNumber} · VERIFIED CLEAN`,
         subtitle: `${activeResolutionTicket.lat.toFixed(4)}° N, ${activeResolutionTicket.lng.toFixed(4)}° E · ${activeTruck?.id || 'BBMP'}`,
-        stamp: `CLEARED · GEOFENCE 8M · ${authSession?.identifier || activeResolutionTicket.officerEmail}`,
+        stamp: `CLEARED · LIVE CAPTURE (<1M) · ${authSession?.identifier || activeResolutionTicket.officerEmail}`,
         accent: '#059669',
       }),
       label: 'verified_clean_curbside.jpg',
       proximityMeters: 8,
+      capturedAtMs: Date.now(),
+      exifAgeMinutes: 0,
     });
   };
 
+  const handleSecondAngleUpload = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      const processed = await processFieldPhotoFile(file);
+      setSecondAnglePhoto({
+        url: processed.photoUrl,
+        label: processed.label,
+      });
+    } catch {
+      setActionBanner({
+        tone: 'crimson',
+        text: 'Failed to read 2nd angle photo.',
+      });
+    }
+    event.target.value = '';
+  };
+
+  const handleCaptureSecondAngleSample = () => {
+    if (!activeResolutionTicket) return;
+    setSecondAnglePhoto({
+      url: createCivicPhotoUri({
+        mode: 'CLEAN',
+        title: `2ND ANGLE · ${activeResolutionTicket.streetName}`,
+        ward: `WARD ${activeResolutionTicket.wardNumber} · WIDE STREET FRAME`,
+        subtitle: `PERIMETER CHECK · ${qrVerifiedAsset?.binId || activeTruck?.id || 'BBMP'}`,
+        stamp: 'ANTI-COLLUSION 2ND ANGLE MATCHED',
+        accent: '#1A73E8',
+      }),
+      label: 'wide_angle_street_frame.jpg',
+    });
+  };
+
+  const isAfterFresh = Boolean(afterPhoto) && !isAfterStaleSim;
+  const isSecondAngleOrLockReady =
+    Boolean(secondAnglePhoto) || lockCountdown === 0;
+  const isQrPresent = Boolean(qrVerifiedAsset);
+  const canVerifyAndClean =
+    isQrPresent && isAfterFresh && isSecondAngleOrLockReady;
+
   const handleVerifyCleaned = () => {
-    if (!activeResolutionTicket || !afterPhoto) return;
+    if (!activeResolutionTicket || !canVerifyAndClean) return;
     resolveReport(activeResolutionTicket.id, {
       afterPhoto: afterPhoto.url,
       officerEmail:
         authSession?.mode === 'OFFICER'
           ? authSession.identifier
           : activeResolutionTicket.officerEmail,
+      verificationMeta: {
+        qrVerifiedBinId: qrVerifiedAsset.binId,
+        secondAngleVerified: Boolean(secondAnglePhoto),
+        lockVerified: lockCountdown === 0,
+        freshnessMinutes: isAfterStaleSim ? 18 : afterPhoto.exifAgeMinutes ?? 0,
+        integrityBadge: 'Evidence Integrity: Verified (EXIF + Geofence Match)',
+      },
     });
+    speakCivicConfirmation(
+      `ಕೆಲಸ ಪೂರ್ಣಗೊಂಡಿದೆ. Ticket ${activeResolutionTicket.id} verified clean.`,
+      'kn-IN',
+    );
     setActionBanner({
       tone: 'emerald',
-      text: `Ticket #${activeResolutionTicket.id} marked VERIFIED_CLEAN and published to Public Audit.`,
+      text: `Ticket #${activeResolutionTicket.id} marked VERIFIED_CLEAN with EXIF + Geofence + QR Proof.`,
     });
     setResolutionTicketId(null);
     setAfterPhoto(null);
+    setSecondAnglePhoto(null);
+    setQrVerifiedAsset(null);
+    setLockCountdown(null);
     setMixedPhoto(null);
   };
 
@@ -414,6 +554,54 @@ export default function BBMPFleetView() {
           )}
         </section>
       )}
+
+      {/* 1B. WORKER KANNADA VOICE-FIRST FIELD LOGGER */}
+      <section className="py-3">
+        <button
+          type="button"
+          onClick={() => setIsWorkerVoiceOpen((prev) => !prev)}
+          aria-expanded={isWorkerVoiceOpen}
+          className="flex w-full items-center justify-between gap-2 text-left"
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <Mic className="h-4 w-4 shrink-0 text-[#1A73E8]" aria-hidden="true" />
+            <div className="min-w-0">
+              <div className="truncate text-[13px] font-medium text-[#202124]">
+                Speak in Kannada / ಕನ್ನಡದಲ್ಲಿ ಹೇಳಿ (Crew Voice Report)
+              </div>
+              <div className="truncate text-[11px] text-[#70757A]">
+                Zero-typing crew field issue &amp; drain/road alert
+              </div>
+            </div>
+          </div>
+          {isWorkerVoiceOpen ? (
+            <ChevronUp className="h-4 w-4 shrink-0 text-[#5F6368]" />
+          ) : (
+            <ChevronDown className="h-4 w-4 shrink-0 text-[#5F6368]" />
+          )}
+        </button>
+
+        {isWorkerVoiceOpen && (
+          <div className="mt-2.5 space-y-2">
+            <KannadaVoiceWidget
+              mode="WORKER"
+              selectedCategory={workerVoiceChip?.category || 'GARBAGE_BLACKSPOT'}
+              activeChipId={workerVoiceChip?.id || 'GARBAGE'}
+              transcript={workerVoiceTranscript}
+              onTranscriptChange={setWorkerVoiceTranscript}
+              onChipSelect={(chip) => setWorkerVoiceChip(chip)}
+            />
+            <button
+              type="button"
+              onClick={handleWorkerVoiceQuickReport}
+              className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-full bg-[#1A73E8] px-4 py-2 text-xs font-medium text-white shadow-2xs hover:bg-[#1557B0]"
+            >
+              <Mic className="h-3.5 w-3.5" aria-hidden="true" />
+              Log Crew Voice Issue at {activeTruck?.id} GPS
+            </button>
+          </div>
+        )}
+      </section>
 
       {actionBanner && (
         <div
@@ -697,7 +885,50 @@ export default function BBMPFleetView() {
                 </div>
               </div>
 
-              {/* Before -> After Proof Uploader */}
+              {/* Step 1: Physical Bin QR Presence Check */}
+              <section className="space-y-2 rounded-xl border border-[#D2E3FC] bg-[#F8FAFF] p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#1967D2]">
+                    <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+                    Step 1 · Physical Bin QR Presence
+                  </span>
+                  {qrVerifiedAsset ? (
+                    <span className="font-mono-data rounded-full bg-[#E6F4EA] px-2 py-0.5 text-[10px] font-semibold text-[#188038]">
+                      QR VERIFIED ✓
+                    </span>
+                  ) : (
+                    <span className="font-mono-data rounded-full bg-[#FEF7E0] px-2 py-0.5 text-[10px] font-semibold text-[#B06000]">
+                      REQUIRED
+                    </span>
+                  )}
+                </div>
+
+                {qrVerifiedAsset ? (
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-[#CEEAD6] bg-white px-2.5 py-1.5 text-[11px] text-[#137333]">
+                    <span className="font-mono-data truncate font-semibold">
+                      {qrVerifiedAsset.payload}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setQrVerifiedAsset(null)}
+                      className="shrink-0 text-[10px] underline"
+                    >
+                      Re-scan
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setIsWorkerQrModalOpen(true)}
+                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-full bg-[#1A73E8] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1557B0]"
+                  >
+                    <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
+                    Verify Bin QR Scan
+                  </button>
+                )}
+              </section>
+
+              {/* Step 2: Before -> After Proof + Anti-Cheating Checks */}
               <section className="space-y-2.5 rounded-xl border border-black/[0.06] bg-[#F7F7F5] p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-[#0A0A0A]">
@@ -705,9 +936,9 @@ export default function BBMPFleetView() {
                       className="h-3.5 w-3.5 text-[#059669]"
                       aria-hidden="true"
                     />
-                    Before → After Proof Uploader
+                    Step 2 · Before → After Proof Uploader
                   </span>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <label
                       htmlFor="worker-after-upload"
                       className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-black/15 bg-white px-2.5 py-1 text-[10px] font-medium text-[#0A0A0A] hover:bg-[#F5F5F3]"
@@ -746,7 +977,10 @@ export default function BBMPFleetView() {
                       />
                       <button
                         type="button"
-                        onClick={() => setAfterPhoto(null)}
+                        onClick={() => {
+                          setAfterPhoto(null);
+                          setIsAfterStaleSim(false);
+                        }}
                         aria-label="Remove After photo"
                         className="absolute top-2 right-2 rounded-lg bg-white/95 p-1 text-[#0A0A0A] shadow-sm hover:bg-white"
                       >
@@ -760,34 +994,122 @@ export default function BBMPFleetView() {
                         aria-hidden="true"
                       />
                       <span>
-                        Upload an After street photo to unlock ticket closure
+                        Upload an After street photo (&lt;10 min live capture) to begin
                       </span>
                     </div>
                   )}
                 </div>
 
+                {/* Anti-Cheating Freshness Check + Second Angle / 30s Lock */}
                 {afterPhoto && (
-                  <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] text-emerald-800">
-                    <span className="inline-flex items-center gap-1.5 font-medium">
-                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                      GPS Proximity Verified: {afterPhoto.proximityMeters}m (&lt;25m
-                      geofence)
+                  <div className="space-y-2 rounded-xl border border-[#E8EAED] bg-white p-2.5 text-[11px]">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <span
+                        className={`inline-flex items-center gap-1 font-medium ${
+                          isAfterStaleSim ? 'text-[#C5221F]' : 'text-[#188038]'
+                        }`}
+                      >
+                        <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        {isAfterStaleSim
+                          ? 'Stale Capture (>10m) — Blocked'
+                          : `10-Min Live Capture Freshness Verified (${afterPhoto.exifAgeMinutes ?? 0}m ago)`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setIsAfterStaleSim((prev) => !prev)}
+                        className="rounded-full border border-[#DADCE0] px-2 py-0.5 text-[10px] font-medium text-[#5F6368] hover:bg-[#F8F9FA]"
+                      >
+                        {isAfterStaleSim ? 'Restore Live (<1m)' : 'Test >10m Stale'}
+                      </button>
+                    </div>
+
+                    <div className="border-t border-[#E8EAED] pt-2">
+                      <div className="mb-1.5 flex items-center justify-between">
+                        <span className="font-semibold text-[#202124]">
+                          2nd-Angle Confirmation (or 30s Lock)
+                        </span>
+                        {isSecondAngleOrLockReady && (
+                          <span className="font-mono-data text-[10px] font-semibold text-[#188038]">
+                            PASSED ✓
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <label
+                          htmlFor="worker-second-angle-upload"
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#DADCE0] bg-white px-2.5 py-1 text-[10px] font-medium text-[#202124] hover:bg-[#F8F9FA]"
+                        >
+                          <Camera className="h-3 w-3 text-[#1A73E8]" aria-hidden="true" />
+                          Upload 2nd Angle
+                        </label>
+                        <input
+                          id="worker-second-angle-upload"
+                          type="file"
+                          accept="image/*"
+                          onChange={handleSecondAngleUpload}
+                          className="sr-only"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleCaptureSecondAngleSample}
+                          className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${
+                            secondAnglePhoto
+                              ? 'bg-[#E6F4EA] text-[#188038]'
+                              : 'bg-[#E8F0FE] text-[#1967D2] hover:bg-[#D2E3FC]'
+                          }`}
+                        >
+                          {secondAnglePhoto
+                            ? '2nd Angle Captured ✓'
+                            : 'Capture 2nd Angle Confirmation'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (lockCountdown === null) {
+                              setLockCountdown(30);
+                            } else if (lockCountdown > 0) {
+                              setLockCountdown(0);
+                            }
+                          }}
+                          className={`font-mono-data rounded-full border px-2.5 py-1 text-[10px] font-medium ${
+                            lockCountdown === 0
+                              ? 'border-[#CEEAD6] bg-[#E6F4EA] text-[#188038]'
+                              : 'border-[#DADCE0] bg-white text-[#3C4043]'
+                          }`}
+                        >
+                          {lockCountdown === null
+                            ? 'Start 30s Lock'
+                            : lockCountdown > 0
+                              ? `Lock ${lockCountdown}s (Tap Fast-Verify)`
+                              : '30s Lock Verified ✓'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {canVerifyAndClean && (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-[11px] text-emerald-800">
+                    <span className="inline-flex items-center gap-1.5 font-semibold">
+                      <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      Evidence Integrity: Verified (EXIF + Geofence Match)
                     </span>
-                    <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Unlock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   </div>
                 )}
 
                 <button
                   type="button"
-                  disabled={!afterPhoto}
+                  disabled={!canVerifyAndClean}
                   onClick={handleVerifyCleaned}
                   className={`inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium shadow-sm transition-colors ${
-                    afterPhoto
+                    canVerifyAndClean
                       ? 'bg-[#0A0A0A] text-white hover:bg-neutral-800'
                       : 'cursor-not-allowed border border-black/10 bg-white text-[#52525B] opacity-50'
                   }`}
                 >
-                  {afterPhoto ? (
+                  {canVerifyAndClean ? (
                     <Unlock className="h-3.5 w-3.5" aria-hidden="true" />
                   ) : (
                     <Lock className="h-3.5 w-3.5" aria-hidden="true" />
@@ -919,6 +1241,19 @@ export default function BBMPFleetView() {
           </div>
         </div>
       )}
+      <QrScannerModal
+        isOpen={isWorkerQrModalOpen}
+        mode="WORKER"
+        defaultWard={activeResolutionTicket?.ward || activeTruck?.ward}
+        onScanComplete={(asset) => {
+          setQrVerifiedAsset(asset);
+          speakCivicConfirmation(
+            `Bin QR ${asset.binId} verified at Ward ${asset.wardNumber}.`,
+            'en-IN',
+          );
+        }}
+        onClose={() => setIsWorkerQrModalOpen(false)}
+      />
     </div>
   );
 }

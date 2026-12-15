@@ -9,19 +9,25 @@ import {
   Crosshair,
   Flame,
   Layers,
+  Lock,
   Mail,
   MapPin,
+  Mic,
   Phone,
+  QrCode,
   ReceiptIndianRupee,
+  RefreshCw,
+  Share2,
   ShieldCheck,
   ThumbsUp,
   Truck,
   Upload,
   UserCheck,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { useCivic } from '../../context/CivicContext';
-import { createCivicPhotoUri, STREET_PRESETS } from '../../data/bengaluruSeed';
+import { STREET_PRESETS } from '../../data/bengaluruSeed';
 import {
   createSampleFieldPhoto,
   processFieldPhotoFile,
@@ -33,8 +39,16 @@ import {
   formatIstTime,
   matchesSearchAndBounds,
 } from '../../utils/spatial';
+import {
+  buildBilingualWhatsAppText,
+  shareBilingualWhatsAppCard,
+} from '../../utils/whatsappShare';
 import { StarRatingBar } from '../CivicCharts';
 import EscalationModal from '../EscalationModal';
+import KannadaVoiceWidget, {
+  speakCivicConfirmation,
+} from '../KannadaVoiceWidget';
+import QrScannerModal from '../QrScannerModal';
 
 const REPORT_CATEGORIES = [
   { id: 'GARBAGE_BLACKSPOT', label: 'Garbage Blackspot', slaHours: 24, agency: 'BBMP' },
@@ -70,6 +84,12 @@ export default function CitizenPortal() {
     filterByMapBounds,
     mapViewportBounds,
     openCouncillorMailer,
+    effectiveOnline,
+    toggleSimulatedOffline,
+    offlineQueue,
+    flushOfflineQueue,
+    extortionDailyLimitReached,
+    fileSealedExtortionPacket,
   } = useCivic();
 
   const activePreset = useMemo(
@@ -104,12 +124,23 @@ export default function CitizenPortal() {
 
   const [subTab, setSubTab] = useState('FEED');
   const [category, setCategory] = useState('GARBAGE_BLACKSPOT');
+  const [activeVoiceChipId, setActiveVoiceChipId] = useState('GARBAGE');
+  const [voiceTranscript, setVoiceTranscript] = useState('');
   const [customStreetInput, setCustomStreetInput] = useState(null);
   const [draftPhoto, setDraftPhoto] = useState(null);
   const [photoError, setPhotoError] = useState(null);
   const [submitBanner, setSubmitBanner] = useState(null);
+  const [lastFiledReport, setLastFiledReport] = useState(null);
+  const [shareStatus, setShareStatus] = useState(null);
+  const [showSharePreview, setShowSharePreview] = useState(false);
+  const [isQrModalOpen, setIsQrModalOpen] = useState(false);
+  const [lockedQrAsset, setLockedQrAsset] = useState(null);
   const [escalationState, setEscalationState] = useState(null);
 
+  const [extortionFeeTier, setExtortionFeeTier] = useState('RESIDENTIAL');
+  const [extortionDemandInr, setExtortionDemandInr] = useState('250');
+  const [extortionVoiceNote, setExtortionVoiceNote] = useState('');
+  const [extortionReceiptPhoto, setExtortionReceiptPhoto] = useState(null);
   const [extortionFeedback, setExtortionFeedback] = useState(null);
   const [bwgComplex, setBwgComplex] = useState('Prestige Shantiniketan Phase II');
   const [customBwgWard, setCustomBwgWard] = useState(null);
@@ -119,16 +150,35 @@ export default function CitizenPortal() {
   const [bwgSpecial, setBwgSpecial] = useState('14');
   const [bwgConfirmation, setBwgConfirmation] = useState(null);
 
-  const streetInput = customStreetInput ?? activePreset.streetName;
+  const streetInput = lockedQrAsset
+    ? lockedQrAsset.streetName
+    : customStreetInput ?? activePreset.streetName;
   const bwgWard = customBwgWard ?? activePreset.ward;
+  const effectiveWardName = lockedQrAsset?.ward || activePreset.ward;
+  const effectiveWardNumber =
+    lockedQrAsset?.wardNumber || activePreset.wardNumber;
 
-  const activeCoords = useMemo(
-    () =>
-      citizenDraftPin
-        ? { lat: citizenDraftPin.lat, lng: citizenDraftPin.lng, source: citizenDraftPin.source }
-        : { lat: activePreset.lat, lng: activePreset.lng, source: 'STREET_DEFAULT' },
-    [citizenDraftPin, activePreset],
-  );
+  const activeCoords = useMemo(() => {
+    if (lockedQrAsset) {
+      return {
+        lat: lockedQrAsset.lat,
+        lng: lockedQrAsset.lng,
+        source: 'QR_SCAN',
+      };
+    }
+    if (citizenDraftPin) {
+      return {
+        lat: citizenDraftPin.lat,
+        lng: citizenDraftPin.lng,
+        source: citizenDraftPin.source,
+      };
+    }
+    return {
+      lat: activePreset.lat,
+      lng: activePreset.lng,
+      source: 'STREET_DEFAULT',
+    };
+  }, [lockedQrAsset, citizenDraftPin, activePreset]);
 
   const guardAnalysis = useMemo(() => {
     if (draftPhoto?.imageHash) {
@@ -175,6 +225,7 @@ export default function CitizenPortal() {
     const preset = STREET_PRESETS.find((s) => s.id === nextId);
     if (!preset) return;
     setSelectedStreetId(nextId);
+    setLockedQrAsset(null);
     setCustomStreetInput(null);
     setCustomBwgWard(null);
     setCitizenDraftPin({
@@ -187,6 +238,7 @@ export default function CitizenPortal() {
   };
 
   const handleUseStreetPin = () => {
+    setLockedQrAsset(null);
     setCitizenDraftPin({
       lat: activePreset.lat,
       lng: activePreset.lng,
@@ -194,6 +246,23 @@ export default function CitizenPortal() {
     });
     setCustomStreetInput(null);
     focusMap([activePreset.lat, activePreset.lng], 16);
+  };
+
+  const handleQrScanComplete = (asset) => {
+    if (!asset) return;
+    setLockedQrAsset(asset);
+    setCitizenDraftPin({
+      lat: asset.lat,
+      lng: asset.lng,
+      source: 'QR_SCAN',
+    });
+    setCustomStreetInput(asset.streetName);
+    focusMap([asset.lat, asset.lng], 17);
+    setIsReportDrawerOpen(true);
+    speakCivicConfirmation(
+      `QR scanned for ${asset.binId}, Ward ${asset.wardNumber}`,
+      'en-IN',
+    );
   };
 
   const handleNearbyTestPin = () => {
@@ -263,68 +332,211 @@ export default function CitizenPortal() {
     const categoryMeta =
       REPORT_CATEGORIES.find((c) => c.id === category) || REPORT_CATEGORIES[0];
 
+    if (category === 'ILLEGAL_FEE') {
+      if (!extortionVoiceNote && !extortionReceiptPhoto) {
+        setPhotoError(
+          'Attach a 10-second voice note or receipt photo for sealed evidence verification.',
+        );
+        return;
+      }
+      const tierLabel =
+        extortionFeeTier === 'COMMERCIAL'
+          ? `Commercial Cap (₹${activePreset.commercialFeeInr}/mo)`
+          : `Residential Cap (₹${activePreset.residentialFeeInr}/mo)`;
+      const res = fileSealedExtortionPacket({
+        ward: effectiveWardName,
+        wardNumber: effectiveWardNumber,
+        streetName: streetInput.trim() || activePreset.streetName,
+        lat: activeCoords.lat,
+        lng: activeCoords.lng,
+        feeTierSelected: tierLabel,
+        demandedAmountInr: Number(extortionDemandInr) || 250,
+        voiceNoteTranscript: extortionVoiceNote || null,
+        voiceDurationSec: extortionVoiceNote ? 10 : 0,
+        receiptPhotoUrl: extortionReceiptPhoto?.photoUrl || draftPhoto?.photoUrl,
+        imageHash: extortionReceiptPhoto?.imageHash || draftPhoto?.imageHash,
+      });
+
+      if (res.blocked) {
+        setPhotoError(res.reason);
+        return;
+      }
+
+      setLastFiledReport(res.report);
+      setShowSharePreview(false);
+      setShareStatus(null);
+      setDraftPhoto(null);
+      setLockedQrAsset(null);
+      setCitizenDraftPin(null);
+      setVoiceTranscript('');
+      setExtortionVoiceNote('');
+      setExtortionReceiptPhoto(null);
+      setIsReportDrawerOpen(false);
+      if (!res.queuedOffline) {
+        setSelectedEntity({ type: 'report', id: res.report.id });
+        focusMap([res.report.lat, res.report.lng], 16);
+      }
+      speakCivicConfirmation(
+        'ನಮ್ಮ ಸಿವಿಕ್ ವರದಿ ದಾಖಲಾಗಿದೆ. Sealed evidence packet logged.',
+        'kn-IN',
+      );
+      setSubmitBanner({
+        tone: res.queuedOffline ? 'amber' : 'emerald',
+        queuedOffline: res.queuedOffline,
+        text: res.queuedOffline
+          ? `Queued Offline — Will Auto-Sync (#${res.report.id} Sealed Evidence Packet).`
+          : `Sealed Evidence Packet #${res.report.id} logged (Opens after 2 independent ward signals).`,
+      });
+      return;
+    }
+
     const finalPhoto =
       draftPhoto ||
       createSampleFieldPhoto({
         mode: 'FRESH',
         streetName: streetInput || activePreset.streetName,
-        ward: activePreset.ward,
-        wardNumber: activePreset.wardNumber,
+        ward: effectiveWardName,
+        wardNumber: effectiveWardNumber,
         category,
       });
 
-    const created = addReport({
-      category,
-      ward: activePreset.ward,
-      wardNumber: activePreset.wardNumber,
-      streetName: streetInput.trim() || activePreset.streetName,
-      lat: activeCoords.lat,
-      lng: activeCoords.lng,
-      imageHash: finalPhoto.imageHash,
-      beforePhoto: finalPhoto.photoUrl,
-      agency: categoryMeta.agency,
-      slaHoursRemaining: categoryMeta.slaHours,
-      officerEmail: `si.${activePreset.ward.toLowerCase().replace(/\s+/g, '')}${activePreset.wardNumber}@bbmp.gov.in`,
-    });
+    const created = addReport(
+      {
+        category,
+        ward: effectiveWardName,
+        wardNumber: effectiveWardNumber,
+        streetName: streetInput.trim() || activePreset.streetName,
+        lat: activeCoords.lat,
+        lng: activeCoords.lng,
+        binId: lockedQrAsset?.binId || null,
+        voiceTranscript: voiceTranscript.trim() || null,
+        imageHash: finalPhoto.imageHash,
+        beforePhoto: finalPhoto.photoUrl,
+        agency: categoryMeta.agency,
+        slaHoursRemaining: categoryMeta.slaHours,
+        officerEmail: `si.${effectiveWardName.toLowerCase().replace(/\s+/g, '')}${effectiveWardNumber}@bbmp.gov.in`,
+      },
+      { queueIfOffline: true },
+    );
 
-    setSelectedEntity({ type: 'report', id: created.id });
-    focusMap([created.lat, created.lng], 16);
+    setLastFiledReport(created);
+    setShowSharePreview(false);
+    setShareStatus(null);
+    if (!created.queuedOffline) {
+      setSelectedEntity({ type: 'report', id: created.id });
+      focusMap([created.lat, created.lng], 16);
+    }
     setDraftPhoto(null);
+    setLockedQrAsset(null);
     setCitizenDraftPin(null);
+    setVoiceTranscript('');
     setIsReportDrawerOpen(false);
+    speakCivicConfirmation(
+      `ನಮ್ಮ ಸಿವಿಕ್ ವರದಿ ದಾಖಲಾಗಿದೆ. Ticket ${created.id} filed for ${created.ward}.`,
+      'kn-IN',
+    );
     setSubmitBanner({
-      tone: 'emerald',
-      text: `Ticket #${created.id} logged (${categoryMeta.slaHours}h SLA · ${created.ward}).`,
+      tone: created.queuedOffline ? 'amber' : 'emerald',
+      queuedOffline: created.queuedOffline,
+      text: created.queuedOffline
+        ? `Queued Offline — Will Auto-Sync (#${created.id} saved locally for ${created.ward}).`
+        : `Ticket #${created.id} logged (${categoryMeta.slaHours}h SLA · ${created.ward}).`,
     });
   };
 
-  const handleReportExtortion = () => {
-    const hashHex = Date.now().toString(16).slice(-12).padStart(16, 'e');
-    const created = addReport({
-      category: 'ILLEGAL_FEE',
+  const handleExtortionReceiptUpload = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+      const processed = await processFieldPhotoFile(file);
+      setExtortionReceiptPhoto(processed);
+      setExtortionFeedback(null);
+    } catch {
+      setExtortionFeedback({
+        tone: 'crimson',
+        text: 'Could not read receipt photo. Try JPEG/PNG.',
+      });
+    }
+    event.target.value = '';
+  };
+
+  const handleSimulateReceiptPhoto = () => {
+    const sample = createSampleFieldPhoto({
+      mode: 'FRESH',
+      streetName: `${activePreset.streetName} · Bylaw Receipt Proof`,
       ward: activePreset.ward,
       wardNumber: activePreset.wardNumber,
-      streetName: `${activePreset.streetName} (Fee Overcharge)`,
+      category: 'ILLEGAL_FEE',
+    });
+    setExtortionReceiptPhoto(sample);
+    setExtortionFeedback(null);
+  };
+
+  const handleReportExtortion = () => {
+    if (!extortionVoiceNote && !extortionReceiptPhoto) {
+      setExtortionFeedback({
+        tone: 'crimson',
+        text: 'Select Fee Card tier and attach a 10s voice note or receipt photo first.',
+      });
+      return;
+    }
+
+    const tierLabel =
+      extortionFeeTier === 'COMMERCIAL'
+        ? `Commercial Cap (₹${activePreset.commercialFeeInr}/mo)`
+        : `Residential Cap (₹${activePreset.residentialFeeInr}/mo)`;
+
+    const result = fileSealedExtortionPacket({
+      ward: activePreset.ward,
+      wardNumber: activePreset.wardNumber,
+      streetName: activePreset.streetName,
       lat: activePreset.lat,
       lng: activePreset.lng,
-      imageHash: `phash:${hashHex}`,
-      beforePhoto: createCivicPhotoUri({
-        mode: 'FEE',
-        title: `${activePreset.streetName} · Extra Cash Demand`,
-        ward: `WARD ${activePreset.wardNumber} · ${activePreset.ward.toUpperCase()}`,
-        subtitle: `BYLAW CAP: INR ${activePreset.residentialFeeInr}–${activePreset.commercialFeeInr} / MO`,
-        stamp: `EXTORTION-SHIELD · HASH ${hashHex.slice(0, 8)}`,
-        accent: '#D97706',
-      }),
-      agency: 'BBMP',
-      slaHoursRemaining: 24,
-      officerEmail: `aro.${activePreset.ward.toLowerCase().replace(/\s+/g, '')}@bbmp.gov.in`,
+      feeTierSelected: tierLabel,
+      demandedAmountInr: Number(extortionDemandInr) || 250,
+      voiceNoteTranscript: extortionVoiceNote || null,
+      voiceDurationSec: extortionVoiceNote ? 10 : 0,
+      receiptPhotoUrl: extortionReceiptPhoto?.photoUrl,
+      imageHash: extortionReceiptPhoto?.imageHash,
     });
-    setSelectedEntity({ type: 'report', id: created.id });
-    focusMap([created.lat, created.lng], 16);
-    setExtortionFeedback(
-      `Filed #${created.id} against unofficial cash demand in ${activePreset.ward}.`,
+
+    if (result.blocked) {
+      setExtortionFeedback({ tone: 'crimson', text: result.reason });
+      return;
+    }
+
+    setLastFiledReport(result.report);
+    if (!result.queuedOffline) {
+      setSelectedEntity({ type: 'report', id: result.report.id });
+      focusMap([result.report.lat, result.report.lng], 16);
+    }
+    setExtortionVoiceNote('');
+    setExtortionReceiptPhoto(null);
+    speakCivicConfirmation(
+      'Sealed extortion evidence packet logged. No individual named.',
+      'en-IN',
     );
+    setExtortionFeedback({
+      tone: 'emerald',
+      text: result.queuedOffline
+        ? `Queued Offline (#${result.report.id}) — SEALED EVIDENCE PACKET (Opens after 2 independent ward signals).`
+        : `Filed #${result.report.id} as SEALED EVIDENCE PACKET (Opens after 2 independent ward signals).`,
+    });
+  };
+
+  const handleShareWhatsApp = async (targetReport) => {
+    if (!targetReport) return;
+    const outcome = await shareBilingualWhatsAppCard(targetReport);
+    setLastFiledReport(targetReport);
+    setShowSharePreview(true);
+    setShareStatus(
+      outcome.method === 'WEB_SHARE'
+        ? 'Shared via device share sheet'
+        : outcome.method === 'CLIPBOARD'
+          ? 'Bilingual Kannada+English card copied'
+          : 'Bilingual WhatsApp card ready below',
+    );
+    window.setTimeout(() => setShareStatus(null), 3000);
   };
 
   const handleBwgSubmit = (event) => {
@@ -406,10 +618,69 @@ export default function CitizenPortal() {
                 Tipper reliability, Penalty Shield &amp; active street issues
               </p>
             </div>
-            <span className="font-mono-data shrink-0 whitespace-nowrap rounded-full bg-[#E6F4EA] px-2.5 py-0.5 text-[10px] font-semibold text-[#188038]">
-              Ward {activePreset.wardNumber}
-            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={toggleSimulatedOffline}
+                className={`font-mono-data rounded-full px-2.5 py-0.5 text-[10px] font-semibold transition-colors ${
+                  effectiveOnline
+                    ? 'bg-[#F1F3F4] text-[#5F6368] hover:bg-[#E8EAED]'
+                    : 'bg-[#FEF7E0] text-[#B06000]'
+                }`}
+              >
+                {effectiveOnline ? 'Online' : 'Offline Mode'}
+              </button>
+              <span className="font-mono-data whitespace-nowrap rounded-full bg-[#E6F4EA] px-2.5 py-0.5 text-[10px] font-semibold text-[#188038]">
+                Ward {activePreset.wardNumber}
+              </span>
+            </div>
           </div>
+
+          {(!effectiveOnline || offlineQueue.length > 0) && (
+            <div className="rounded-xl border border-amber-200 bg-[#FEF7E0]/80 p-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 font-semibold text-[#B06000]">
+                  <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {!effectiveOnline
+                      ? 'Offline Mode — Reports Save Locally'
+                      : `${offlineQueue.length} Queued Report Ready to Sync`}
+                  </span>
+                </div>
+                {effectiveOnline && offlineQueue.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={flushOfflineQueue}
+                    className="inline-flex items-center gap-1 rounded-full bg-[#1A73E8] px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-[#1557B0]"
+                  >
+                    <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                    Sync Now
+                  </button>
+                ) : (
+                  <span className="font-mono-data rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-[#B06000]">
+                    Queued Offline — Will Auto-Sync ({offlineQueue.length})
+                  </span>
+                )}
+              </div>
+              {offlineQueue.length > 0 && (
+                <div className="mt-2 space-y-1">
+                  {offlineQueue.map((q) => (
+                    <div
+                      key={q.id}
+                      className="flex items-center justify-between gap-2 rounded-lg bg-white px-2 py-1 text-[11px]"
+                    >
+                      <span className="truncate font-medium text-[#202124]">
+                        #{q.id} · {q.streetName}
+                      </span>
+                      <span className="font-mono-data shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold text-[#B06000]">
+                        Queued Offline — Will Auto-Sync
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           <div>
             <label
@@ -507,9 +778,64 @@ export default function CitizenPortal() {
 
         {subTab === 'FEED' ? (
           <div className="divide-y divide-[#E8EAED]">
-            {submitBanner && (
-              <div className="py-2.5 text-xs font-medium text-[#188038]">
-                {submitBanner.text}
+            {(submitBanner || lastFiledReport) && (
+              <div className="space-y-2 py-2.5">
+                {submitBanner && (
+                  <div
+                    className={`flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-medium ${
+                      submitBanner.queuedOffline
+                        ? 'border border-amber-200 bg-[#FEF7E0] text-[#B06000]'
+                        : 'border border-[#CEEAD6] bg-[#E6F4EA] text-[#188038]'
+                    }`}
+                  >
+                    <span>{submitBanner.text}</span>
+                    {submitBanner.queuedOffline && (
+                      <span className="font-mono-data rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-[#B06000]">
+                        Queued Offline — Will Auto-Sync
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {lastFiledReport && (
+                  <div className="space-y-2 rounded-xl border border-[#CEEAD6] bg-[#F8F9FA] p-2.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-medium text-[#202124]">
+                        Evidence Card · #{lastFiledReport.id}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleShareWhatsApp(lastFiledReport)}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#188038] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#137333]"
+                      >
+                        <Share2 className="h-3 w-3" aria-hidden="true" />
+                        Share Bilingual WhatsApp Card
+                      </button>
+                    </div>
+                    {shareStatus && (
+                      <div className="text-[11px] font-medium text-[#188038]">
+                        {shareStatus}
+                      </div>
+                    )}
+                    {showSharePreview && (
+                      <div className="space-y-1.5 rounded-lg border border-[#E8EAED] bg-white p-2">
+                        <pre className="font-mono-data max-h-32 overflow-y-auto whitespace-pre-wrap text-[10px] text-[#202124]">
+                          {buildBilingualWhatsAppText(lastFiledReport)}
+                        </pre>
+                        <a
+                          href={`https://wa.me/?text=${encodeURIComponent(
+                            buildBilingualWhatsAppText(lastFiledReport),
+                          )}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#188038] hover:underline"
+                        >
+                          Open in WhatsApp →
+                        </a>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
@@ -585,7 +911,7 @@ export default function CitizenPortal() {
                 </div>
               </div>
 
-              {/* Automated Penalty Shield Banner */}
+              {/* Automated Penalty Shield Banner (Evidence, Not Enforcement) */}
               {penaltyShieldActive ? (
                 <div className="rounded-xl border border-[#CEEAD6] bg-[#E6F4EA]/70 p-2.5 text-xs">
                   <div className="flex items-start gap-2">
@@ -595,11 +921,10 @@ export default function CitizenPortal() {
                     />
                     <p className="text-[11px] leading-relaxed text-[#137333]">
                       <span className="font-semibold">
-                        PENALTY SHIELD ACTIVE
+                        Evidence Logged — Exempt Under Missed-Route Proof
                       </span>{' '}
-                      — GPS telemetry confirms BBMP tipper missed your 6:00–8:00
-                      AM window. You are legally exempt from missed-handover or
-                      roadside-placement fines.
+                      · GPS telemetry verifies BBMP tipper missed your 6:00–8:00
+                      AM window (verifiable citizen evidence record).
                     </p>
                   </div>
                 </div>
@@ -738,6 +1063,30 @@ export default function CitizenPortal() {
                                 </span>
                               </div>
                             )}
+                            {report.sealedEvidence && (
+                              <div className="mt-1">
+                                <span
+                                  className={`font-mono-data inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                    (report.upvotes || 1) >= 2
+                                      ? 'bg-[#E6F4EA] text-[#188038]'
+                                      : 'bg-[#FEF7E0] text-[#B06000]'
+                                  }`}
+                                >
+                                  <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                                  {(report.upvotes || 1) >= 2
+                                    ? 'UNSEALED WARD EVIDENCE (2+ signals)'
+                                    : 'SEALED EVIDENCE PACKET (Opens after 2 independent ward signals)'}
+                                </span>
+                              </div>
+                            )}
+                            {report.binId && (
+                              <div className="mt-1">
+                                <span className="font-mono-data inline-flex items-center gap-1 rounded-full bg-[#F1F3F4] px-2 py-0.5 text-[10px] font-medium text-[#3C4043]">
+                                  <QrCode className="h-2.5 w-2.5" aria-hidden="true" />
+                                  QR: {report.binId}
+                                </span>
+                              </div>
+                            )}
                           </div>
 
                           {/* Right-Side 84x84 Rounded Thumbnail (Matching Uploaded UI) */}
@@ -793,6 +1142,15 @@ export default function CitizenPortal() {
                           >
                             <Mail className="h-3 w-3" aria-hidden="true" />
                             <span>Mail Councillor</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleShareWhatsApp(report)}
+                            className="inline-flex items-center gap-1 rounded-full bg-[#E6F4EA] px-2.5 py-1.5 text-xs font-medium text-[#188038] hover:bg-[#CEEAD6]"
+                          >
+                            <Share2 className="h-3 w-3" aria-hidden="true" />
+                            <span>WhatsApp</span>
                           </button>
 
                           <button
@@ -860,17 +1218,130 @@ export default function CitizenPortal() {
                 . Unreceipted extra cash demands are illegal.
               </div>
 
+              <div className="rounded-xl border border-amber-200 bg-[#FEF7E0]/75 p-2.5 text-[11px] text-[#7A4100]">
+                <div className="flex items-center gap-1.5 font-semibold text-[#B06000]">
+                  <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    SEALED EVIDENCE PACKET (Opens after 2 independent ward signals)
+                  </span>
+                </div>
+                <p className="mt-1 leading-relaxed">
+                  Collector identities are never published on single unverified
+                  claims. Select Fee Card tier + 10s voice note or receipt photo
+                  (1 packet/day per device).
+                </p>
+              </div>
+
+              <div className="space-y-2 rounded-xl border border-[#E8EAED] bg-[#F8F9FA] p-2.5">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setExtortionFeeTier('RESIDENTIAL')}
+                    aria-pressed={extortionFeeTier === 'RESIDENTIAL'}
+                    className={`rounded-xl border px-2.5 py-1.5 text-left text-[11px] font-medium ${
+                      extortionFeeTier === 'RESIDENTIAL'
+                        ? 'border-[#1A73E8] bg-[#E8F0FE] text-[#1967D2]'
+                        : 'border-[#DADCE0] bg-white text-[#3C4043]'
+                    }`}
+                  >
+                    Residential · ₹{activePreset.residentialFeeInr}/mo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setExtortionFeeTier('COMMERCIAL')}
+                    aria-pressed={extortionFeeTier === 'COMMERCIAL'}
+                    className={`rounded-xl border px-2.5 py-1.5 text-left text-[11px] font-medium ${
+                      extortionFeeTier === 'COMMERCIAL'
+                        ? 'border-[#1A73E8] bg-[#E8F0FE] text-[#1967D2]'
+                        : 'border-[#DADCE0] bg-white text-[#3C4043]'
+                    }`}
+                  >
+                    Commercial · ₹{activePreset.commercialFeeInr}/mo
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label
+                      htmlFor="extortion-demand-inr"
+                      className="mb-1 block text-[10px] font-medium text-[#5F6368]"
+                    >
+                      Cash Demanded (₹)
+                    </label>
+                    <input
+                      id="extortion-demand-inr"
+                      type="number"
+                      min="1"
+                      value={extortionDemandInr}
+                      onChange={(e) => setExtortionDemandInr(e.target.value)}
+                      className="font-mono-data w-full rounded-xl border border-[#DADCE0] bg-white px-2.5 py-1.5 text-xs text-[#202124]"
+                    />
+                  </div>
+                  <div className="flex items-end">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExtortionVoiceNote(
+                          '10s Kannada Audio Note: ಅಧಿಕೃತ ₹60 ಶುಲ್ಕಕ್ಕಿಂತ ₹250 ಹೆಚ್ಚುವರಿ ನಗದು ಕೇಳಲಾಗಿದೆ.',
+                        )
+                      }
+                      className="inline-flex min-h-[34px] w-full items-center justify-center gap-1 rounded-xl border border-[#DADCE0] bg-white px-2 py-1.5 text-[11px] font-medium text-[#202124] hover:bg-[#F1F3F4]"
+                    >
+                      <Mic className="h-3 w-3 text-[#1A73E8]" aria-hidden="true" />
+                      {extortionVoiceNote ? '10s Voice Attached ✓' : 'Attach 10s Voice Note'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <label
+                    htmlFor="extortion-receipt-upload"
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#DADCE0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#202124] hover:bg-[#F1F3F4]"
+                  >
+                    <Upload className="h-3 w-3 text-[#188038]" aria-hidden="true" />
+                    Receipt Photo
+                  </label>
+                  <input
+                    id="extortion-receipt-upload"
+                    type="file"
+                    accept="image/*"
+                    onChange={handleExtortionReceiptUpload}
+                    className="sr-only"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSimulateReceiptPhoto}
+                    className="rounded-full border border-[#CEEAD6] bg-[#E6F4EA] px-2.5 py-1 text-[11px] font-medium text-[#188038]"
+                  >
+                    {extortionReceiptPhoto ? 'Receipt Sample Attached ✓' : 'Use Receipt Slip Sample'}
+                  </button>
+                </div>
+              </div>
+
               <button
                 type="button"
+                disabled={extortionDailyLimitReached}
                 onClick={handleReportExtortion}
-                className="min-h-[40px] w-full rounded-full bg-[#FCE8E6] px-4 py-2 text-xs font-medium text-[#C5221F] hover:bg-[#F9D0CC]"
+                className={`min-h-[40px] w-full rounded-full px-4 py-2 text-xs font-medium ${
+                  extortionDailyLimitReached
+                    ? 'cursor-not-allowed bg-[#F1F3F4] text-[#70757A]'
+                    : 'bg-[#FCE8E6] text-[#C5221F] hover:bg-[#F9D0CC]'
+                }`}
               >
-                Report Collector Demanding Extra Cash
+                {extortionDailyLimitReached
+                  ? 'Daily Device Limit Reached (1 Sealed Packet / Day)'
+                  : 'Report Illegal Cash Demand (Sealed Packet)'}
               </button>
 
               {extortionFeedback && (
-                <div className="rounded-xl bg-[#E6F4EA] px-3 py-2 text-xs font-medium text-[#137333]">
-                  {extortionFeedback}
+                <div
+                  className={`rounded-xl px-3 py-2 text-xs font-medium ${
+                    extortionFeedback.tone === 'crimson'
+                      ? 'bg-[#FCE8E6] text-[#C5221F]'
+                      : 'bg-[#E6F4EA] text-[#137333]'
+                  }`}
+                >
+                  {extortionFeedback.text}
                 </div>
               )}
             </section>
@@ -1020,16 +1491,34 @@ export default function CitizenPortal() {
         )}
       </div>
 
-      {/* (b) BOTTOM-ANCHORED THUMB-ZONE GOOGLE BLUE PILL CTA (min-height 44px) */}
-      <div className="sticky bottom-0 z-10 border-t border-[#E8EAED] bg-white px-4 py-2.5">
-        <button
-          type="button"
-          onClick={() => setIsReportDrawerOpen(true)}
-          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#1A73E8] px-4 py-2.5 text-sm font-medium text-white shadow-xs transition-colors hover:bg-[#1557B0]"
-        >
-          <Camera className="h-4 w-4" aria-hidden="true" />
-          <span>Snap &amp; Report Issue</span>
-        </button>
+      {/* (b) BOTTOM-ANCHORED THUMB-ZONE GOOGLE BLUE PILL CTA + VOICE/QR SHORTCUTS */}
+      <div className="sticky bottom-0 z-10 space-y-1.5 border-t border-[#E8EAED] bg-white px-4 py-2.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setIsReportDrawerOpen(true)}
+            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-full bg-[#1A73E8] px-4 py-2 text-sm font-medium text-white shadow-xs transition-colors hover:bg-[#1557B0]"
+          >
+            <Camera className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Snap &amp; Report Issue</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsReportDrawerOpen(true)}
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-[#D2E3FC] bg-[#F8FAFF] px-3 py-2 text-xs font-semibold text-[#1967D2] hover:bg-[#E8F0FE]"
+          >
+            <Mic className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>ಕನ್ನಡ Voice</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsQrModalOpen(true)}
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-[#DADCE0] bg-white px-3 py-2 text-xs font-medium text-[#202124] hover:bg-[#F8F9FA]"
+          >
+            <QrCode className="h-3.5 w-3.5 shrink-0 text-[#1A73E8]" aria-hidden="true" />
+            <span>Scan QR</span>
+          </button>
+        </div>
       </div>
 
       {/* SLIDE-OVER GOOGLE SIDEBAR REPORT DRAWER */}
@@ -1065,21 +1554,63 @@ export default function CitizenPortal() {
               onSubmit={handleSubmitReport}
               className="mt-4 flex flex-1 flex-col gap-3.5"
             >
-              {/* Coordinates Strip */}
+              {/* 1. Kannada Voice-First Module (Zero Typing + 3 Icon Chips) */}
+              <KannadaVoiceWidget
+                mode="CITIZEN"
+                selectedCategory={category}
+                activeChipId={activeVoiceChipId}
+                transcript={voiceTranscript}
+                onTranscriptChange={setVoiceTranscript}
+                onChipSelect={(chip) => {
+                  setActiveVoiceChipId(chip.id);
+                  setCategory(chip.category);
+                  if (!lockedQrAsset && !customStreetInput) {
+                    setCustomStreetInput(
+                      `${activePreset.streetName} (${chip.streetHint})`,
+                    );
+                  }
+                }}
+              />
+
+              {/* Coordinates + Physical Bin / Tipper QR Lock Strip */}
               <div className="space-y-1.5 rounded-xl border border-black/[0.06] bg-[#F7F7F5] p-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <span className="font-mono-data text-xs font-semibold text-[#0A0A0A]">
                     {activeCoords.lat.toFixed(5)}, {activeCoords.lng.toFixed(5)}
                   </span>
                   <span className="font-mono-data rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-800">
-                    {activeCoords.source === 'MAP_CLICK'
-                      ? 'MAP CLICK'
-                      : activeCoords.source === 'NEARBY_TEST'
-                        ? '18M PROBE'
-                        : 'STREET PIN'}
+                    {activeCoords.source === 'QR_SCAN'
+                      ? `QR LOCKED · ${lockedQrAsset?.binId}`
+                      : activeCoords.source === 'MAP_CLICK'
+                        ? 'MAP CLICK'
+                        : activeCoords.source === 'NEARBY_TEST'
+                          ? '18M PROBE'
+                          : 'STREET PIN'}
                   </span>
                 </div>
+                {lockedQrAsset && (
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-[#CEEAD6] bg-[#E6F4EA] px-2 py-1 text-[10px] font-semibold text-[#137333]">
+                    <span>
+                      Verified QR Lock: {lockedQrAsset.payload}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setLockedQrAsset(null)}
+                      className="text-[#137333] underline"
+                    >
+                      Unlock
+                    </button>
+                  </div>
+                )}
                 <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setIsQrModalOpen(true)}
+                    className="inline-flex items-center gap-1 rounded-xl border border-[#D2E3FC] bg-[#E8F0FE] px-2.5 py-1 text-[10px] font-semibold text-[#1967D2] hover:bg-[#D2E3FC]"
+                  >
+                    <QrCode className="h-3 w-3" aria-hidden="true" />
+                    Scan Bin / Tipper QR
+                  </button>
                   <button
                     type="button"
                     onClick={handleUseStreetPin}
@@ -1122,6 +1653,67 @@ export default function CitizenPortal() {
                   );
                 })}
               </div>
+
+              {category === 'ILLEGAL_FEE' && (
+                <div className="space-y-2 rounded-xl border border-amber-200 bg-[#FEF7E0]/80 p-2.5 text-[11px]">
+                  <div className="flex items-center gap-1.5 font-semibold text-[#B06000]">
+                    <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      SEALED EVIDENCE PACKET (Opens after 2 independent ward signals)
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setExtortionFeeTier('RESIDENTIAL')}
+                      className={`rounded-lg border px-2 py-1 text-left text-[10px] font-medium ${
+                        extortionFeeTier === 'RESIDENTIAL'
+                          ? 'border-[#1A73E8] bg-[#E8F0FE] text-[#1967D2]'
+                          : 'border-[#DADCE0] bg-white text-[#3C4043]'
+                      }`}
+                    >
+                      Residential ₹{activePreset.residentialFeeInr}/mo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setExtortionFeeTier('COMMERCIAL')}
+                      className={`rounded-lg border px-2 py-1 text-left text-[10px] font-medium ${
+                        extortionFeeTier === 'COMMERCIAL'
+                          ? 'border-[#1A73E8] bg-[#E8F0FE] text-[#1967D2]'
+                          : 'border-[#DADCE0] bg-white text-[#3C4043]'
+                      }`}
+                    >
+                      Commercial ₹{activePreset.commercialFeeInr}/mo
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExtortionVoiceNote(
+                          '10s Audio Note: Extra cash requested above Ward Bylaw Fee card.',
+                        )
+                      }
+                      className="inline-flex items-center gap-1 rounded-full border border-[#DADCE0] bg-white px-2.5 py-1 text-[10px] font-medium text-[#202124]"
+                    >
+                      <Mic className="h-3 w-3 text-[#1A73E8]" aria-hidden="true" />
+                      {extortionVoiceNote ? '10s Voice Attached ✓' : 'Attach 10s Voice Note'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSimulateReceiptPhoto}
+                      className="rounded-full border border-[#CEEAD6] bg-[#E6F4EA] px-2.5 py-1 text-[10px] font-medium text-[#188038]"
+                    >
+                      {extortionReceiptPhoto ? 'Receipt Attached ✓' : 'Use Receipt Photo'}
+                    </button>
+                  </div>
+                  {extortionDailyLimitReached && (
+                    <div className="font-semibold text-[#C5221F]">
+                      Device daily limit reached (1 sealed packet/day).
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Street Label */}
               <div>
@@ -1266,20 +1858,42 @@ export default function CitizenPortal() {
               <div className="mt-auto pt-2">
                 <button
                   type="submit"
-                  disabled={guardAnalysis.status !== 'VALID'}
+                  disabled={
+                    guardAnalysis.status !== 'VALID' ||
+                    (category === 'ILLEGAL_FEE' &&
+                      (extortionDailyLimitReached ||
+                        (!extortionVoiceNote && !extortionReceiptPhoto)))
+                  }
                   className={`min-h-[44px] w-full rounded-full px-4 py-2.5 text-sm font-medium shadow-xs transition-colors ${
-                    guardAnalysis.status === 'VALID'
-                      ? 'bg-[#1A73E8] text-white hover:bg-[#1557B0]'
+                    guardAnalysis.status === 'VALID' &&
+                    (category !== 'ILLEGAL_FEE' ||
+                      (!extortionDailyLimitReached &&
+                        (extortionVoiceNote || extortionReceiptPhoto)))
+                      ? effectiveOnline
+                        ? 'bg-[#1A73E8] text-white hover:bg-[#1557B0]'
+                        : 'bg-[#B06000] text-white hover:bg-amber-700'
                       : 'cursor-not-allowed bg-[#F1F3F4] text-[#70757A]'
                   }`}
                 >
-                  Submit Geo-Tagged Report
+                  {effectiveOnline
+                    ? category === 'ILLEGAL_FEE'
+                      ? 'File Sealed Evidence Packet'
+                      : 'Submit Geo-Tagged Report'
+                    : 'Save Offline (Auto-Sync Queue)'}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      <QrScannerModal
+        isOpen={isQrModalOpen}
+        mode="CITIZEN"
+        defaultWard={activePreset.ward}
+        onScanComplete={handleQrScanComplete}
+        onClose={() => setIsQrModalOpen(false)}
+      />
 
       <EscalationModal
         report={escalationState?.report || null}

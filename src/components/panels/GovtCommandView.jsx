@@ -148,7 +148,7 @@ export default function GovtCommandView() {
                 Open Data Analyst &amp; Visual Graphs
               </div>
               <div className="text-[11px] text-[#70757A]">
-                Seriousness Index, Charts, Benchmarks &amp; 1-Click Dossier
+                Seriousness Index, Charts, 3 Cited Playbooks &amp; Dossier
               </div>
             </div>
           </div>
@@ -510,7 +510,7 @@ export default function GovtCommandView() {
           <div className="flex items-center gap-1.5">
             <Globe2 className="h-3.5 w-3.5 text-[#059669]" aria-hidden="true" />
             <h2 className="text-xs font-semibold text-[#0A0A0A]">
-              Global Playbook → Bengaluru Action
+              3 Cited Playbooks for Human Officer Approval
             </h2>
           </div>
           <span className="font-mono-data text-[10px] font-semibold text-[#059669]">

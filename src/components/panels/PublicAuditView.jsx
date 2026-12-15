@@ -337,6 +337,13 @@ export default function PublicAuditView() {
             </div>
           </div>
 
+          {activeAudit.verificationMeta?.integrityBadge && (
+            <div className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800">
+              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{activeAudit.verificationMeta.integrityBadge}</span>
+            </div>
+          )}
+
           {/* Verified Clean Google Maps List Gallery with Right Thumbnails */}
           <div className="pt-2">
             <div className="mb-1 text-xs font-medium text-[#202124]">
@@ -618,6 +625,21 @@ export default function PublicAuditView() {
                     <div className="mt-1">
                       <span className="font-mono-data inline-flex items-center rounded-full bg-[#E8F0FE] px-2 py-0.5 text-[10px] font-medium text-[#1967D2]">
                         Escalated to Councillor ({item.escalatedToCouncillorCount})
+                      </span>
+                    </div>
+                  )}
+                  {item.sealedEvidence && (
+                    <div className="mt-1">
+                      <span
+                        className={`font-mono-data inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          (item.upvotes || 1) >= 2
+                            ? 'bg-[#E6F4EA] text-[#188038]'
+                            : 'bg-[#FEF7E0] text-[#B06000]'
+                        }`}
+                      >
+                        {(item.upvotes || 1) >= 2
+                          ? 'UNSEALED WARD VIGILANCE PACKET (2+ Signals)'
+                          : 'SEALED EVIDENCE PACKET (Opens after 2 independent ward signals)'}
                       </span>
                     </div>
                   )}
