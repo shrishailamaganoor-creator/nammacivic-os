@@ -4,6 +4,7 @@ import {
   Copy,
   ExternalLink,
   Mail,
+  MessageCircle,
   Phone,
   ShieldCheck,
   UserCheck,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useCivic } from '../context/CivicContext';
 import { formatCategoryLabel } from '../utils/spatial';
+import { buildCouncillorWhatsAppHref } from '../utils/whatsappShare';
 
 function buildInitialDraft({ target, ward, report }) {
   const effectiveWardName =
@@ -107,6 +109,13 @@ function CouncillorMailForm({ target, ward, report, onClose, onEscalate }) {
   const mailtoHref = `mailto:${encodeURIComponent(toEmail)}?cc=${encodeURIComponent(
     ccEmail,
   )}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(letterBody)}`;
+
+  const whatsappForwardHref = buildCouncillorWhatsAppHref({
+    wardNum: initial.wardNum,
+    wardName: initial.wardName,
+    subject,
+    letterBody,
+  });
 
   const recordEscalation = () => {
     if (reportId) {
@@ -259,39 +268,54 @@ function CouncillorMailForm({ target, ward, report, onClose, onEscalate }) {
         )}
 
         {/* Guaranteed Action Buttons */}
-        <div className="flex flex-col gap-2 pt-1 sm:flex-row">
-          <a
-            href={gmailWebHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={recordEscalation}
-            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#1A73E8] px-4 py-2 text-xs font-medium text-white shadow-xs transition-colors hover:bg-[#1557B0]"
-          >
-            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-            Open in Gmail Web
-          </a>
+        <div className="flex flex-col gap-2 pt-1">
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <a
+              href={gmailWebHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={recordEscalation}
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#1A73E8] px-4 py-2 text-xs font-medium text-white shadow-xs transition-colors hover:bg-[#1557B0]"
+            >
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+              Open in Gmail Web
+            </a>
 
-          <a
-            href={mailtoHref}
-            onClick={recordEscalation}
-            className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#C2E7FF] px-4 py-2 text-xs font-medium text-[#001D35] transition-colors hover:bg-[#A8D8FF]"
-          >
-            <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-            Default Mail App (mailto:)
-          </a>
+            <a
+              href={mailtoHref}
+              onClick={recordEscalation}
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#C2E7FF] px-4 py-2 text-xs font-medium text-[#001D35] transition-colors hover:bg-[#A8D8FF]"
+            >
+              <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+              Default Mail App (mailto:)
+            </a>
+          </div>
 
-          <button
-            type="button"
-            onClick={handleCopyLetter}
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-[#DADCE0] bg-white px-4 py-2 text-xs font-medium text-[#202124] hover:bg-[#F8F9FA]"
-          >
-            {copiedToClipboard ? (
-              <Check className="h-3.5 w-3.5 text-[#188038]" aria-hidden="true" />
-            ) : (
-              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            <span>Copy Full Letter</span>
-          </button>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <a
+              href={whatsappForwardHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={recordEscalation}
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/80 px-4 py-2 text-xs font-medium text-emerald-800 transition-colors hover:bg-emerald-100"
+            >
+              <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              Forward Notice via WhatsApp
+            </a>
+
+            <button
+              type="button"
+              onClick={handleCopyLetter}
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-[#DADCE0] bg-white px-4 py-2 text-xs font-medium text-[#202124] hover:bg-[#F8F9FA]"
+            >
+              {copiedToClipboard ? (
+                <Check className="h-3.5 w-3.5 text-[#188038]" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>Copy Full Letter</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

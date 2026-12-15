@@ -6,18 +6,19 @@ import {
   Camera,
   Check,
   CheckCircle2,
+  Copy,
   Crosshair,
   Flame,
   Layers,
   Lock,
   Mail,
   MapPin,
+  MessageCircle,
   Mic,
   Phone,
   QrCode,
   ReceiptIndianRupee,
   RefreshCw,
-  Share2,
   ShieldCheck,
   ThumbsUp,
   Truck,
@@ -41,7 +42,9 @@ import {
 } from '../../utils/spatial';
 import {
   buildBilingualWhatsAppText,
-  shareBilingualWhatsAppCard,
+  buildWhatsAppBotReportHref,
+  buildWhatsAppShareHref,
+  copyTextToClipboard,
 } from '../../utils/whatsappShare';
 import { StarRatingBar } from '../CivicCharts';
 import EscalationModal from '../EscalationModal';
@@ -131,7 +134,7 @@ export default function CitizenPortal() {
   const [photoError, setPhotoError] = useState(null);
   const [submitBanner, setSubmitBanner] = useState(null);
   const [lastFiledReport, setLastFiledReport] = useState(null);
-  const [shareStatus, setShareStatus] = useState(null);
+  const [copiedWhatsAppId, setCopiedWhatsAppId] = useState(null);
   const [showSharePreview, setShowSharePreview] = useState(false);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [lockedQrAsset, setLockedQrAsset] = useState(null);
@@ -364,7 +367,6 @@ export default function CitizenPortal() {
 
       setLastFiledReport(res.report);
       setShowSharePreview(false);
-      setShareStatus(null);
       setDraftPhoto(null);
       setLockedQrAsset(null);
       setCitizenDraftPin(null);
@@ -421,7 +423,6 @@ export default function CitizenPortal() {
 
     setLastFiledReport(created);
     setShowSharePreview(false);
-    setShareStatus(null);
     if (!created.queuedOffline) {
       setSelectedEntity({ type: 'report', id: created.id });
       focusMap([created.lat, created.lng], 16);
@@ -524,19 +525,19 @@ export default function CitizenPortal() {
     });
   };
 
-  const handleShareWhatsApp = async (targetReport) => {
+  const handleCopyWhatsAppText = async (targetReport) => {
     if (!targetReport) return;
-    const outcome = await shareBilingualWhatsAppCard(targetReport);
-    setLastFiledReport(targetReport);
-    setShowSharePreview(true);
-    setShareStatus(
-      outcome.method === 'WEB_SHARE'
-        ? 'Shared via device share sheet'
-        : outcome.method === 'CLIPBOARD'
-          ? 'Bilingual Kannada+English card copied'
-          : 'Bilingual WhatsApp card ready below',
-    );
-    window.setTimeout(() => setShareStatus(null), 3000);
+    const text = buildBilingualWhatsAppText(targetReport, {
+      penaltyShieldActive,
+    });
+    const copied = await copyTextToClipboard(text);
+    if (copied) {
+      setCopiedWhatsAppId(targetReport.id);
+      window.setTimeout(() => setCopiedWhatsAppId(null), 2200);
+    } else {
+      setLastFiledReport(targetReport);
+      setShowSharePreview(true);
+    }
   };
 
   const handleBwgSubmit = (event) => {
@@ -798,41 +799,56 @@ export default function CitizenPortal() {
                 )}
 
                 {lastFiledReport && (
-                  <div className="space-y-2 rounded-xl border border-[#CEEAD6] bg-[#F8F9FA] p-2.5 text-xs">
+                  <div className="space-y-2 rounded-xl border border-emerald-200 bg-[#F8F9FA] p-2.5 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-medium text-[#202124]">
                         Evidence Card · #{lastFiledReport.id}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => handleShareWhatsApp(lastFiledReport)}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[#188038] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#137333]"
-                      >
-                        <Share2 className="h-3 w-3" aria-hidden="true" />
-                        Share Bilingual WhatsApp Card
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <a
+                          href={buildWhatsAppShareHref(lastFiledReport, {
+                            penaltyShieldActive,
+                          })}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Share on WhatsApp</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyWhatsAppText(lastFiledReport)}
+                          aria-label="Copy WhatsApp Text"
+                          title="Copy WhatsApp Text"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-black/15 bg-white text-[#202124] hover:bg-[#F5F5F3]"
+                        >
+                          {copiedWhatsAppId === lastFiledReport.id ? (
+                            <Check className="h-3.5 w-3.5 text-[#059669]" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      </div>
                     </div>
-                    {shareStatus && (
-                      <div className="text-[11px] font-medium text-[#188038]">
-                        {shareStatus}
+                    {copiedWhatsAppId === lastFiledReport.id && (
+                      <div className="text-[11px] font-medium text-[#059669]">
+                        Bilingual Kannada + English text copied to clipboard
                       </div>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => setShowSharePreview((prev) => !prev)}
+                      className="text-[11px] font-medium text-[#1967D2] hover:underline"
+                    >
+                      {showSharePreview ? 'Hide WhatsApp Message Preview' : 'Preview Bilingual WhatsApp Message'}
+                    </button>
                     {showSharePreview && (
-                      <div className="space-y-1.5 rounded-lg border border-[#E8EAED] bg-white p-2">
-                        <pre className="font-mono-data max-h-32 overflow-y-auto whitespace-pre-wrap text-[10px] text-[#202124]">
-                          {buildBilingualWhatsAppText(lastFiledReport)}
-                        </pre>
-                        <a
-                          href={`https://wa.me/?text=${encodeURIComponent(
-                            buildBilingualWhatsAppText(lastFiledReport),
-                          )}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#188038] hover:underline"
-                        >
-                          Open in WhatsApp →
-                        </a>
-                      </div>
+                      <pre className="font-mono-data max-h-32 overflow-y-auto rounded-lg border border-[#E8EAED] bg-white p-2 whitespace-pre-wrap text-[10px] text-[#202124]">
+                        {buildBilingualWhatsAppText(lastFiledReport, {
+                          penaltyShieldActive,
+                        })}
+                      </pre>
                     )}
                   </div>
                 )}
@@ -1144,13 +1160,30 @@ export default function CitizenPortal() {
                             <span>Mail Councillor</span>
                           </button>
 
+                          <a
+                            href={buildWhatsAppShareHref(report, {
+                              penaltyShieldActive,
+                            })}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50/80 px-2.5 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
+                          >
+                            <MessageCircle className="h-3 w-3" aria-hidden="true" />
+                            <span>Share on WhatsApp</span>
+                          </a>
+
                           <button
                             type="button"
-                            onClick={() => handleShareWhatsApp(report)}
-                            className="inline-flex items-center gap-1 rounded-full bg-[#E6F4EA] px-2.5 py-1.5 text-xs font-medium text-[#188038] hover:bg-[#CEEAD6]"
+                            onClick={() => handleCopyWhatsAppText(report)}
+                            aria-label={`Copy WhatsApp Text for ${report.id}`}
+                            title="Copy WhatsApp Text"
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-black/15 bg-white text-[#3C4043] hover:bg-[#F5F5F3]"
                           >
-                            <Share2 className="h-3 w-3" aria-hidden="true" />
-                            <span>WhatsApp</span>
+                            {copiedWhatsAppId === report.id ? (
+                              <Check className="h-3 w-3 text-[#059669]" />
+                            ) : (
+                              <Copy className="h-3 w-3" />
+                            )}
                           </button>
 
                           <button
@@ -1855,7 +1888,7 @@ export default function CitizenPortal() {
                 </div>
               )}
 
-              <div className="mt-auto pt-2">
+              <div className="mt-auto space-y-2 pt-2">
                 <button
                   type="submit"
                   disabled={
@@ -1881,6 +1914,24 @@ export default function CitizenPortal() {
                       : 'Submit Geo-Tagged Report'
                     : 'Save Offline (Auto-Sync Queue)'}
                 </button>
+
+                <a
+                  href={buildWhatsAppBotReportHref({
+                    ward: effectiveWardName,
+                    wardNumber: effectiveWardNumber,
+                    categoryLabel:
+                      REPORT_CATEGORIES.find((c) => c.id === category)?.label ||
+                      'Garbage Blackspot',
+                    lat: activeCoords.lat,
+                    lng: activeCoords.lng,
+                  })}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/70 px-4 py-2 text-xs font-medium text-emerald-800 transition-colors hover:bg-emerald-100"
+                >
+                  <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>No App? Report via WhatsApp Bot</span>
+                </a>
               </div>
             </form>
           </div>

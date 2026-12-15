@@ -1,11 +1,14 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   Award,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   Filter,
   Mail,
   MapPin,
+  MessageCircle,
   MoveHorizontal,
   ReceiptIndianRupee,
   Search,
@@ -21,6 +24,11 @@ import {
   formatResolutionDuration,
   matchesSearchAndBounds,
 } from '../../utils/spatial';
+import {
+  buildBilingualWhatsAppText,
+  buildWhatsAppShareHref,
+  copyTextToClipboard,
+} from '../../utils/whatsappShare';
 import { StarRatingBar } from '../CivicCharts';
 
 export default function PublicAuditView() {
@@ -45,7 +53,17 @@ export default function PublicAuditView() {
   const [sliderPos, setSliderPos] = useState(50);
   const [isDragging, setIsDragging] = useState(false);
   const [ledgerQuery, setLedgerQuery] = useState('');
+  const [copiedWhatsAppId, setCopiedWhatsAppId] = useState(null);
   const compareBoxRef = useRef(null);
+
+  const handleCopyWhatsAppText = async (item) => {
+    if (!item) return;
+    const copied = await copyTextToClipboard(buildBilingualWhatsAppText(item));
+    if (copied) {
+      setCopiedWhatsAppId(item.id);
+      window.setTimeout(() => setCopiedWhatsAppId(null), 2200);
+    }
+  };
 
   const verifiedReports = useMemo(
     () =>
@@ -344,6 +362,31 @@ export default function PublicAuditView() {
             </div>
           )}
 
+          <div className="flex flex-wrap items-center gap-1.5">
+            <a
+              href={buildWhatsAppShareHref(activeAudit)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/80 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
+            >
+              <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Share on WhatsApp</span>
+            </a>
+            <button
+              type="button"
+              onClick={() => handleCopyWhatsAppText(activeAudit)}
+              aria-label={`Copy WhatsApp Text for ${activeAudit.id}`}
+              title="Copy WhatsApp Text"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-black/15 bg-white text-[#202124] hover:bg-[#F5F5F3]"
+            >
+              {copiedWhatsAppId === activeAudit.id ? (
+                <Check className="h-3.5 w-3.5 text-[#059669]" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" />
+              )}
+            </button>
+          </div>
+
           {/* Verified Clean Google Maps List Gallery with Right Thumbnails */}
           <div className="pt-2">
             <div className="mb-1 text-xs font-medium text-[#202124]">
@@ -357,36 +400,65 @@ export default function PublicAuditView() {
                   item.resolvedAt,
                 );
                 return (
-                  <button
+                  <div
                     key={item.id}
-                    type="button"
-                    onClick={() => handleSelectVerifiedCard(item)}
-                    className={`-mx-2 flex w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-xl px-2 py-2.5 text-left transition-colors ${
+                    className={`-mx-2 rounded-xl px-2 py-2.5 transition-colors ${
                       isSelected ? 'bg-[#F8FAFF]' : 'hover:bg-[#F8F9FA]'
                     }`}
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-[14px] font-medium text-[#202124]">
-                        {item.streetName}
+                    <button
+                      type="button"
+                      onClick={() => handleSelectVerifiedCard(item)}
+                      className="flex w-full items-center justify-between gap-3 text-left"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[14px] font-medium text-[#202124]">
+                          {item.streetName}
+                        </div>
+                        <div className="mt-0.5 text-xs text-[#70757A]">
+                          {item.ward} · {formatCategoryLabel(item.category)}
+                        </div>
+                        <div className="mt-0.5 flex items-center gap-1.5 text-xs">
+                          <span className="font-medium text-[#188038]">
+                            Verified Clean · {duration}
+                          </span>
+                          <span className="font-mono-data text-[#70757A]">
+                            · {item.id}
+                          </span>
+                        </div>
                       </div>
-                      <div className="mt-0.5 text-xs text-[#70757A]">
-                        {item.ward} · {formatCategoryLabel(item.category)}
-                      </div>
-                      <div className="mt-0.5 flex items-center gap-1.5 text-xs">
-                        <span className="font-medium text-[#188038]">
-                          Verified Clean · {duration}
-                        </span>
-                        <span className="font-mono-data text-[#70757A]">
-                          · {item.id}
-                        </span>
-                      </div>
+                      <img
+                        src={item.afterPhoto}
+                        alt={`After cleanup ${item.streetName}`}
+                        className="h-[72px] w-[72px] shrink-0 rounded-xl border border-[#E8EAED] object-cover"
+                      />
+                    </button>
+
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <a
+                        href={buildWhatsAppShareHref(item)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 text-[11px] font-medium text-emerald-800 hover:bg-emerald-100"
+                      >
+                        <MessageCircle className="h-3 w-3" aria-hidden="true" />
+                        <span>Share on WhatsApp</span>
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyWhatsAppText(item)}
+                        aria-label={`Copy WhatsApp Text for ${item.id}`}
+                        title="Copy WhatsApp Text"
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-black/15 bg-white text-[#3C4043] hover:bg-[#F5F5F3]"
+                      >
+                        {copiedWhatsAppId === item.id ? (
+                          <Check className="h-3 w-3 text-[#059669]" />
+                        ) : (
+                          <Copy className="h-3 w-3" />
+                        )}
+                      </button>
                     </div>
-                    <img
-                      src={item.afterPhoto}
-                      alt={`After cleanup ${item.streetName}`}
-                      className="h-[72px] w-[72px] shrink-0 rounded-xl border border-[#E8EAED] object-cover"
-                    />
-                  </button>
+                  </div>
                 );
               })}
             </div>
