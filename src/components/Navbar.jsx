@@ -132,14 +132,14 @@ export default function Navbar() {
             title="Toggle Offline Mode to test localStorage auto-sync queue"
             className={`inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-medium shadow-[0_1px_3px_rgba(60,64,67,0.3)] transition-colors ${
               !effectiveOnline
-                ? 'bg-[#FEF7E0] text-[#B06000]'
+                ? 'bg-amber-50 text-[#92400E]'
                 : 'bg-white text-[#202124] hover:bg-[#F8F9FA]'
             }`}
           >
             {effectiveOnline ? (
               <Wifi className="h-3.5 w-3.5 text-[#188038]" />
             ) : (
-              <WifiOff className="h-3.5 w-3.5 text-[#B06000]" />
+              <WifiOff className="h-3.5 w-3.5 text-[#92400E]" />
             )}
             <span>
               {effectiveOnline
@@ -243,14 +243,14 @@ export default function Navbar() {
             }
             className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[11px] font-medium ${
               !effectiveOnline
-                ? 'bg-[#FEF7E0] text-[#B06000]'
+                ? 'bg-amber-50 text-[#92400E]'
                 : 'bg-[#F1F3F4] text-[#5F6368]'
             }`}
           >
             {effectiveOnline ? (
               <Wifi className="h-3 w-3 text-[#188038]" />
             ) : (
-              <WifiOff className="h-3 w-3 text-[#B06000]" />
+              <WifiOff className="h-3 w-3 text-[#92400E]" />
             )}
             {offlineQueue.length > 0 && (
               <span className="font-mono-data text-[10px] font-semibold">
@@ -316,18 +316,22 @@ export default function Navbar() {
             })}
           </div>
 
-          <div className="no-scrollbar flex flex-1 items-center gap-1.5 overflow-x-auto py-0.5">
+          <nav
+            aria-label="Civic governance role views (mobile)"
+            className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto py-0.5 pr-1"
+          >
             {ROLES.map((role) => {
               const isActive = activeRole === role.id;
               return (
                 <button
                   key={role.id}
                   type="button"
+                  aria-pressed={isActive}
                   onClick={() => {
                     setActiveRole(role.id);
                     setMobileView('PANEL');
                   }}
-                  className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-medium shadow-[0_1px_3px_rgba(60,64,67,0.28)] ${
+                  className={`shrink-0 rounded-full px-2.5 py-1.5 text-[11px] font-medium shadow-[0_1px_3px_rgba(60,64,67,0.28)] ${
                     isActive
                       ? 'bg-[#1A73E8] text-white'
                       : 'bg-white text-[#202124]'
@@ -337,7 +341,7 @@ export default function Navbar() {
                 </button>
               );
             })}
-          </div>
+          </nav>
 
           <button
             type="button"

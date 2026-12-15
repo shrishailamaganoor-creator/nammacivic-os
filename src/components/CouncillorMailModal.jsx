@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   Copy,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useCivic } from '../context/CivicContext';
 import { formatCategoryLabel } from '../utils/spatial';
+import { tr } from '../utils/i18n';
 import { buildCouncillorWhatsAppHref } from '../utils/whatsappShare';
 
 function buildInitialDraft({ target, ward, report }) {
@@ -41,9 +43,10 @@ function buildInitialDraft({ target, ward, report }) {
 
   const createdMs = report?.createdAt ? new Date(report.createdAt).getTime() : NaN;
   const refMs = target?.openedAtMs || Date.now();
-  const hoursElapsed = Number.isNaN(createdMs)
-    ? target?.hoursOverdue ?? 14
-    : Math.max(1, Math.round((refMs - createdMs) / 3600000));
+  const hasReportTimer = Boolean(report?.id) && !Number.isNaN(createdMs);
+  const hoursElapsed = hasReportTimer
+    ? Math.max(1, Math.round((refMs - createdMs) / 3600000))
+    : null;
   const upvotes = report?.upvotes ?? target?.upvotes ?? 1;
   const slaText =
     typeof report?.slaHoursRemaining === 'number'
@@ -65,7 +68,9 @@ function buildInitialDraft({ target, ward, report }) {
     `- Street / Landmark: ${streetName}`,
     `- Exact GPS Coordinates: ${coordsText}`,
     `- Google Maps Pin: ${mapsUrl}`,
-    `- Hours Overdue / Elapsed: ${hoursElapsed} hours (${slaText})`,
+    hoursElapsed !== null
+      ? `- Hours Overdue / Elapsed: ${hoursElapsed} hours (${slaText})`
+      : `- Priority Scope: ${slaText}`,
     `- Citizen Corroboration: +${upvotes} verified residents`,
     '',
     `Kindly review this location in the upcoming Ward Committee session, direct BBMP / BSWML field officials to clear the site, and mandate geo-tagged AFTER verification proof before closing the SLA.`,
@@ -88,7 +93,7 @@ function buildInitialDraft({ target, ward, report }) {
   };
 }
 
-function CouncillorMailForm({ target, ward, report, onClose, onEscalate }) {
+function CouncillorMailForm({ target, ward, report, onClose, onEscalate, langMode, dialogRef }) {
   const initial = buildInitialDraft({ target, ward, report });
 
   const [toEmail, setToEmail] = useState(initial.toEmail);
@@ -96,19 +101,34 @@ function CouncillorMailForm({ target, ward, report, onClose, onEscalate }) {
   const [subject, setSubject] = useState(initial.subject);
   const [letterBody, setLetterBody] = useState(initial.letterBody);
   const [copiedToClipboard, setCopiedToClipboard] = useState(false);
+  const [copyBlocked, setCopyBlocked] = useState(false);
 
   const reportId = report?.id || target?.reportId || null;
   const escalationCount = report?.escalatedToCouncillorCount || 0;
 
-  const gmailWebHref = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
-    toEmail,
-  )}&cc=${encodeURIComponent(ccEmail)}&su=${encodeURIComponent(
-    subject,
-  )}&body=${encodeURIComponent(letterBody)}`;
+  const cleanCcList = ccEmail
+    .split(',')
+    .map((addr) => addr.trim())
+    .filter(Boolean)
+    .map((addr) => encodeURIComponent(addr))
+    .join(',');
 
-  const mailtoHref = `mailto:${encodeURIComponent(toEmail)}?cc=${encodeURIComponent(
-    ccEmail,
-  )}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(letterBody)}`;
+  const safeMailtoBody =
+    letterBody.length > 1400
+      ? `${letterBody.slice(0, 1400)}\n\n[Truncated for mailto URI — use Copy Full Letter for full notice]`
+      : letterBody;
+
+  const gmailWebHref = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
+    toEmail.trim(),
+  )}&cc=${cleanCcList}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(
+    letterBody,
+  )}`;
+
+  const mailtoHref = `mailto:${encodeURIComponent(
+    toEmail.trim(),
+  )}?cc=${cleanCcList}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(
+    safeMailtoBody,
+  )}`;
 
   const whatsappForwardHref = buildCouncillorWhatsAppHref({
     wardNum: initial.wardNum,
@@ -133,16 +153,20 @@ function CouncillorMailForm({ target, ward, report, onClose, onEscalate }) {
     ].join('\n');
     try {
       await navigator.clipboard.writeText(fullText);
+      setCopyBlocked(false);
       setCopiedToClipboard(true);
       recordEscalation();
       window.setTimeout(() => setCopiedToClipboard(false), 2500);
     } catch {
-      // Clipboard blocked in restricted context
+      setCopyBlocked(true);
     }
   };
 
   return (
-    <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-[#DADCE0] bg-white text-[#202124] shadow-[0_20px_50px_rgba(60,64,67,0.28)]">
+    <div
+      ref={dialogRef}
+      className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-[#DADCE0] bg-white text-[#202124] shadow-[0_20px_50px_rgba(60,64,67,0.28)]"
+    >
       {/* Modal Header */}
       <div className="flex items-start justify-between gap-3 border-b border-[#E8EAED] px-5 py-4">
         <div className="min-w-0">
@@ -152,7 +176,7 @@ function CouncillorMailForm({ target, ward, report, onClose, onEscalate }) {
               id="councillor-mail-modal-title"
               className="text-sm font-semibold text-[#202124]"
             >
-              Mail Area Councillor
+              {tr('councillor_modalTitle', langMode)}
             </h2>
             <span className="font-mono-data rounded-full bg-[#E8F0FE] px-2.5 py-0.5 text-[10px] font-medium text-[#1967D2]">
               Ward {initial.wardNum} · {initial.wardName}
@@ -259,11 +283,16 @@ function CouncillorMailForm({ target, ward, report, onClose, onEscalate }) {
           />
         </div>
 
-        {/* Instant Copied Badge */}
+        {/* Instant Copied / Fallback Badge */}
         {copiedToClipboard && (
           <div className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-[#E6F4EA] px-3 py-1.5 text-xs font-medium text-[#188038]">
             <Check className="h-3.5 w-3.5" aria-hidden="true" />
-            Copied to Clipboard
+            {tr('app_copied', langMode)}
+          </div>
+        )}
+        {copyBlocked && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-medium text-[#92400E]">
+            Clipboard blocked by browser — select &amp; copy directly from the notice text box above.
           </div>
         )}
 
@@ -278,7 +307,7 @@ function CouncillorMailForm({ target, ward, report, onClose, onEscalate }) {
               className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#1A73E8] px-4 py-2 text-xs font-medium text-white shadow-xs transition-colors hover:bg-[#1557B0]"
             >
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              Open in Gmail Web
+              {tr('councillor_gmail', langMode)}
             </a>
 
             <a
@@ -287,7 +316,7 @@ function CouncillorMailForm({ target, ward, report, onClose, onEscalate }) {
               className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#C2E7FF] px-4 py-2 text-xs font-medium text-[#001D35] transition-colors hover:bg-[#A8D8FF]"
             >
               <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-              Default Mail App (mailto:)
+              {tr('councillor_mailto', langMode)}
             </a>
           </div>
 
@@ -300,7 +329,7 @@ function CouncillorMailForm({ target, ward, report, onClose, onEscalate }) {
               className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/80 px-4 py-2 text-xs font-medium text-emerald-800 transition-colors hover:bg-emerald-100"
             >
               <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-              Forward Notice via WhatsApp
+              {tr('councillor_waForward', langMode)}
             </a>
 
             <button
@@ -313,7 +342,7 @@ function CouncillorMailForm({ target, ward, report, onClose, onEscalate }) {
               ) : (
                 <Copy className="h-3.5 w-3.5" aria-hidden="true" />
               )}
-              <span>Copy Full Letter</span>
+              <span>{tr('councillor_copyLetter', langMode)}</span>
             </button>
           </div>
         </div>
@@ -329,12 +358,32 @@ export default function CouncillorMailModal() {
     escalateToCouncillor,
     wards,
     reports,
+    langMode,
   } = useCivic();
+  const dialogRef = useRef(null);
 
   useEffect(() => {
     if (!councillorModalTarget) return undefined;
     const onKey = (e) => {
-      if (e.key === 'Escape') closeCouncillorMailer();
+      if (e.key === 'Escape') {
+        closeCouncillorMailer();
+        return;
+      }
+      if (e.key === 'Tab' && dialogRef.current) {
+        const focusables = dialogRef.current.querySelectorAll(
+          'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), a[href]',
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -356,12 +405,15 @@ export default function CouncillorMailModal() {
 
   const formKey = `${councillorModalTarget.openedAtMs}-${liveReport?.id || councillorModalTarget.id || matchedWard?.wardNumber}`;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/35 p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby="councillor-mail-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) closeCouncillorMailer();
+      }}
     >
       <CouncillorMailForm
         key={formKey}
@@ -370,7 +422,10 @@ export default function CouncillorMailModal() {
         report={liveReport}
         onClose={closeCouncillorMailer}
         onEscalate={escalateToCouncillor}
+        langMode={langMode}
+        dialogRef={dialogRef}
       />
-    </div>
+    </div>,
+    document.body,
   );
 }

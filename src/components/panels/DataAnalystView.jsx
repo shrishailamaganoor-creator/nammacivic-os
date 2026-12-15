@@ -175,7 +175,7 @@ export default function DataAnalystView() {
   const POLICY_BY_MATCH = {
     'MATCH-SEOUL-PAYT': 'seoulRfid',
     'MATCH-SINGAPORE-DUCT': 'singaporeDuctBins',
-    'MATCH-TAIPEI-GPS': 'tokyoPrecision',
+    'MATCH-INDORE-ROUTE': 'tokyoPrecision',
   };
 
   const activeUnsolvedCount = analytics.globalMatches.filter(
@@ -227,7 +227,7 @@ export default function DataAnalystView() {
             <div className="font-mono-data text-sm font-semibold text-[#202124]">
               {analytics.missions.verifiedCount}/{analytics.missions.totalCount}
             </div>
-            <div className="text-[10px] font-medium text-[#B06000]">
+            <div className="text-[10px] font-medium text-[#92400E]">
               {analytics.missions.criticalSlaCount} urgent open
             </div>
           </div>
@@ -451,7 +451,7 @@ export default function DataAnalystView() {
                       className={`font-semibold ${
                         pri.tone === 'crimson'
                           ? 'text-[#D93025]'
-                          : 'text-[#B06000]'
+                          : 'text-[#92400E]'
                       }`}
                     >
                       Priority #{index + 1} · {pri.tag}
@@ -550,14 +550,16 @@ export default function DataAnalystView() {
                         {zone.ward} · {zone.recommendation}
                       </div>
                     </div>
-                    <span className="shrink-0 text-[11px] font-medium text-[#B06000]">
+                    <span className="shrink-0 text-[11px] font-medium text-[#92400E]">
                       Pending
                     </span>
                   </div>
                   <button
                     type="button"
-                    onClick={() => approveBinCluster(zone.id)}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#C2E7FF] px-4 py-1.5 text-xs font-medium text-[#001D35] hover:bg-[#A8D8FF]"
+                    onClick={() =>
+                      approveBinCluster(zone.id, zone.ward, zone.anchorStreet)
+                    }
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#C2E7FF] px-4 py-1.5 text-xs font-medium text-[#001D35] hover:bg-[#A8D8FF] sm:min-h-[36px]"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                     Approve Bin Installation ({zone.pinCount} pins)
@@ -845,7 +847,7 @@ export default function DataAnalystView() {
                 <div className="flex flex-wrap gap-2">
                   <a
                     href={negligenceBlast.mailtoHref}
-                    className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#D93025] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#B31412]"
+                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#D93025] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#B31412] sm:min-h-[38px]"
                   >
                     <Mail className="h-3.5 w-3.5" aria-hidden="true" />
                     Email Escalation
@@ -855,7 +857,7 @@ export default function DataAnalystView() {
                     onClick={() =>
                       handleCopy(negligenceBlast.publicBlast, 'BLAST')
                     }
-                    className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#C2E7FF] px-3 py-1.5 text-xs font-medium text-[#001D35] hover:bg-[#A8D8FF]"
+                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#C2E7FF] px-3 py-1.5 text-xs font-medium text-[#001D35] hover:bg-[#A8D8FF] sm:min-h-[38px]"
                   >
                     {copiedKey === 'BLAST' ? (
                       <Check className="h-3.5 w-3.5 text-[#188038]" />

@@ -5,6 +5,20 @@ export const LANG_MODES = [
 ];
 
 export const DICT = {
+  // Global / App Chrome
+  app_results: { en: 'Results', kn: 'ಫಲಿತಾಂಶಗಳು' },
+  app_pins: { en: 'pins', kn: 'ಪಿನ್‌ಗಳು' },
+  app_allWards: { en: 'All Wards', kn: 'ಎಲ್ಲಾ ವಾರ್ಡ್‌ಗಳು' },
+  app_share: { en: 'Share', kn: 'ಹಂಚಿ' },
+  app_copied: { en: 'Copied', kn: 'ನಕಲಿಸಲಾಗಿದೆ' },
+  app_undo: { en: 'Undo', kn: 'ರದ್ದುಮಾಡಿ' },
+  app_clear: { en: 'Clear', kn: 'ತೆರವುಗೊಳಿಸಿ' },
+  app_close: { en: 'Close', kn: 'ಮುಚ್ಚಿ' },
+  app_updateMapMove: {
+    en: 'Update results when map moves',
+    kn: 'ನಕ್ಷೆ ಚಲಿಸಿದಾಗ ಫಲಿತಾಂಶ ನವೀಕರಿಸಿ',
+  },
+
   // Roles & Navbar
   role_CITIZEN: { en: 'Citizen', kn: 'ನಾಗರಿಕ' },
   role_FLEET: { en: 'BBMP Fleet', kn: 'ಬಿಬಿಎಂಪಿ ಫ್ಲೀಟ್' },
@@ -13,6 +27,7 @@ export const DICT = {
   role_ANALYST: { en: 'Data Analyst', kn: 'ಡೇಟಾ ವಿಶ್ಲೇಷಕ' },
   nav_online: { en: 'Online', kn: 'ಆನ್‌ಲೈನ್' },
   nav_offline: { en: 'Offline', kn: 'ಆಫ್‌ಲೈನ್' },
+  nav_queuedReady: { en: 'Queued Ready', kn: 'ಸಿಂಕ್ ಸಿದ್ಧ' },
   nav_liveStream: { en: 'Live Stream', kn: 'ಲೈವ್ ಸ್ಟ್ರೀಮ್' },
   nav_liveShort: { en: 'Live', kn: 'ಲೈವ್' },
   nav_reset: { en: 'Reset', kn: 'ಮರುಹೊಂದಿಸಿ' },
@@ -29,6 +44,30 @@ export const DICT = {
   cat_CD_DEBRIS: { en: 'C&D Debris', kn: 'ಕಟ್ಟಡ ತ್ಯಾಜ್ಯ' },
   cat_DUG_ROAD: { en: 'Repeatedly Dug Road', kn: 'ಮತ್ತೆ ಅಗೆದ ರಸ್ತೆ' },
   cat_ILLEGAL_FEE: { en: 'Unofficial Cash Demand', kn: 'ಅಕ್ರಮ ನಗದು ಬೇಡಿಕೆ' },
+
+  // Map & Layers
+  map_clickCue: {
+    en: 'Click map to drop report pin',
+    kn: 'ವರದಿ ಪಿನ್ ಹಾಕಲು ನಕ್ಷೆ ಒತ್ತಿರಿ',
+  },
+  map_layers: { en: 'Layers', kn: 'ಪದರಗಳು' },
+  map_type: { en: 'Map type', kn: 'ನಕ್ಷೆ ವಿಧ' },
+  map_default: { en: 'Default', kn: 'ಸಾಮಾನ್ಯ' },
+  map_satellite: { en: 'Satellite', kn: 'ಉಪಗ್ರಹ' },
+  map_streets: { en: 'Streets', kn: 'ರಸ್ತೆಗಳು' },
+  map_satLabels: {
+    en: 'Show street & ward labels',
+    kn: 'ರಸ್ತೆ ಮತ್ತು ವಾರ್ಡ್ ಹೆಸರು ತೋರಿಸಿ',
+  },
+  map_overlays: { en: 'Civic Overlays', kn: 'ನಾಗರಿಕ ಪದರಗಳು' },
+  map_reports: { en: 'Reports', kn: 'ದೂರುಗಳು' },
+  map_trucks: { en: 'Live Trucks & Milestones', kn: 'ಲೈವ್ ಟ್ರಕ್‌ಗಳು' },
+  map_bins: { en: 'Smart Bin Clusters', kn: 'ಸ್ಮಾರ್ಟ್ ಬಿನ್‌ಗಳು' },
+  map_roadCuts: { en: 'Road-Digging Corridors', kn: 'ರಸ್ತೆ ಅಗೆತ ಮಾರ್ಗ' },
+  map_wardFilter: { en: 'Ward Filter', kn: 'ವಾರ್ಡ್ ಫಿಲ್ಟರ್' },
+  map_allBengaluru: { en: 'All Bengaluru', kn: 'ಎಲ್ಲಾ ಬೆಂಗಳೂರು' },
+  map_clearPin: { en: 'Clear Pin', kn: 'ಪಿನ್ ತೆರವು' },
+  map_scrollCue: { en: 'Scroll horizontally →', kn: 'ಅಡ್ಡಲಾಗಿ ಸ್ಕ್ರಾಲ್ ಮಾಡಿ →' },
 
   // Citizen Portal
   citizen_title: { en: 'Citizen Portal', kn: 'ನಾಗರಿಕ ಪೋರ್ಟಲ್' },
@@ -82,8 +121,17 @@ export const DICT = {
   citizen_yesCollected: { en: 'Yes, Collected', kn: 'ಹೌದು, ಸಂಗ್ರಹಿಸಲಾಗಿದೆ' },
   citizen_skippedStreet: { en: 'Skipped Street', kn: 'ರಸ್ತೆ ತಪ್ಪಿಸಿದೆ' },
   citizen_activeReports: { en: 'Active Street Reports', kn: 'ಸಕ್ರಿಯ ರಸ್ತೆ ದೂರುಗಳು' },
+  citizen_evidenceCard: { en: 'Evidence Card', kn: 'ಸಾಕ್ಷ್ಯ ಕಾರ್ಡ್' },
+  citizen_previewWa: {
+    en: 'Preview Bilingual WhatsApp Message',
+    kn: 'ದ್ವಿಭಾಷಾ ವಾಟ್ಸಾಪ್ ಸಂದೇಶ ನೋಡಿ',
+  },
+  citizen_hideWa: {
+    en: 'Hide WhatsApp Message Preview',
+    kn: 'ವಾಟ್ಸಾಪ್ ಪೂರ್ವವೀಕ್ಷಣೆ ಮುಚ್ಚಿ',
+  },
   citizen_snapReport: { en: 'Snap & Report Issue', kn: 'ಫೋಟೋ ತೆಗೆದು ವರದಿ ಮಾಡಿ' },
-  citizen_kannadaVoice: { en: 'Voice / ಧ್ವನಿ', kn: 'ಕನ್ನಡ ಧ್ವನಿ' },
+  citizen_kannadaVoice: { en: 'Voice', kn: 'ಕನ್ನಡ ಧ್ವನಿ' },
   citizen_scanQr: { en: 'Scan QR', kn: 'QR ಸ್ಕ್ಯಾನ್' },
   citizen_shareWa: { en: 'Share on WhatsApp', kn: 'ವಾಟ್ಸಾಪ್‌ನಲ್ಲಿ ಹಂಚಿ' },
   citizen_pin: { en: 'Pin', kn: 'ನಕ್ಷೆ' },
@@ -157,8 +205,8 @@ export const DICT = {
     kn: 'ಆಲಿಸುವುದನ್ನು ನಿಲ್ಲಿಸಿ',
   },
   voice_simulateBtn: {
-    en: 'Simulate Kannada Voice',
-    kn: 'ಕನ್ನಡ ಧ್ವನಿ ಮಾದರಿ ಪರೀಕ್ಷಿಸಿ',
+    en: 'Simulate Voice Input',
+    kn: 'ಧ್ವನಿ ಮಾದರಿ ಪರೀಕ್ಷಿಸಿ',
   },
   voice_liveTranscript: {
     en: 'Live Transcript',
@@ -187,6 +235,10 @@ export const DICT = {
   bwg_title: {
     en: '4-Stream Apartment / BWG Logger',
     kn: '4-ವಿಭಾಗ ಅಪಾರ್ಟ್‌ಮೆಂಟ್ / BWG ಲಾಗರ್',
+  },
+  bwg_recentLogs: {
+    en: 'Recent Apartment Handover Logs',
+    kn: 'ಇತ್ತೀಚಿನ ಅಪಾರ್ಟ್‌ಮೆಂಟ್ ದಾಖಲೆಗಳು',
   },
   bwg_submit: {
     en: 'Log 4-Stream Handover',
@@ -224,6 +276,18 @@ export const DICT = {
     en: 'Verify Physical Bin QR Presence',
     kn: 'ಬಿನ್ QR ಹಾಜರಾತಿ ದೃಢೀಕರಿಸಿ',
   },
+  qr_selectAsset: {
+    en: 'Physical Street Tag / Asset QR',
+    kn: 'ಭೌತಿಕ ಬೀದಿ ಬಿನ್ / ಟ್ರಕ್ QR',
+  },
+  qr_workerNote: {
+    en: 'QR scan creates tamper-evident on-site presence telemetry prior to Before/After upload.',
+    kn: 'ಫೋಟೋ ಅಪ್‌ಲೋಡ್ ಮಾಡುವ ಮೊದಲು QR ಸ್ಕ್ಯಾನ್ ಸ್ಥಳದ ಹಾಜರಾತಿಯನ್ನು ದೃಢೀಕರಿಸುತ್ತದೆ.',
+  },
+  qr_citizenNote: {
+    en: 'Scanning guarantees zero wrong-ward misrouting and auto-attaches verified bin telemetry.',
+    kn: 'QR ಸ್ಕ್ಯಾನ್ ತಪ್ಪು ವಾರ್ಡ್ ದೂರುಗಳನ್ನು ತಡೆಯುತ್ತದೆ ಮತ್ತು ನಿಖರ GPS ಜೋಡಿಸುತ್ತದೆ.',
+  },
   qr_simCitizen: {
     en: 'Simulate Physical QR Scan',
     kn: 'ಭೌತಿಕ QR ಸ್ಕ್ಯಾನ್ ಅನುಕರಿಸಿ',
@@ -233,29 +297,127 @@ export const DICT = {
     kn: 'QR ಸ್ಕ್ಯಾನ್ ಮಾಡಿ ಹಾಜರಾತಿ ದೃಢೀಕರಿಸಿ',
   },
 
-  // Other 4 Roles Headers
+  // BBMP Fleet & Worker View
   fleet_title: { en: 'BBMP Fleet & Workers', kn: 'ಬಿಬಿಎಂಪಿ ಫ್ಲೀಟ್ ಮತ್ತು ಕಾರ್ಮಿಕರು' },
   fleet_subtitle: {
     en: '360° edge dashcam, route TSP & Before → After proof-of-work',
     kn: '360° ಡ್ಯಾಶ್‌ಕ್ಯಾಮ್, ಮಾರ್ಗ ಮತ್ತು ಕೆಲಸದ ಮೊದಲು → ನಂತರದ ಸಾಕ್ಷ್ಯ',
   },
+  fleet_dashcamStrip: {
+    en: 'Live 360° Dashcam Strip',
+    kn: 'ಲೈವ್ 360° ಡ್ಯಾಶ್‌ಕ್ಯಾಮ್ ದೃಶ್ಯಗಳು',
+  },
+  fleet_simCamFlag: {
+    en: 'Simulate Camera Waste Detection',
+    kn: 'ಕ್ಯಾಮೆರಾ ತ್ಯಾಜ್ಯ ಪತ್ತೆ ಅನುಕರಿಸಿ',
+  },
+  fleet_crewVoice: {
+    en: 'Crew Kannada Voice Field Report',
+    kn: 'ಕಾರ್ಮಿಕರ ಕನ್ನಡ ಧ್ವನಿ ವರದಿ',
+  },
+  fleet_logVoiceBtn: {
+    en: 'Log Crew Voice Issue at Live GPS',
+    kn: 'ಲೈವ್ GPS ನಲ್ಲಿ ಧ್ವನಿ ವರದಿ ದಾಖಲಿಸಿ',
+  },
+  fleet_locate: { en: 'Locate', kn: 'ಸ್ಥಳ ನೋಡಿ' },
   fleet_optimizeBtn: {
     en: 'Optimize Shortest Collection Route',
     kn: 'ಕಡಿಮೆ ದೂರದ ಸಂಗ್ರಹ ಮಾರ್ಗ ಹುಡುಕಿ',
+  },
+  fleet_ticketQueue: {
+    en: 'Assigned Ticket Queue',
+    kn: 'ನಿಯೋಜಿತ ದೂರುಗಳ ಪಟ್ಟಿ',
+  },
+  fleet_uploadResolve: {
+    en: 'Upload Proof & Resolve',
+    kn: 'ಸಾಕ್ಷ್ಯ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ ಪರಿಹರಿಸಿ',
+  },
+  fleet_flyPin: { en: 'Fly to Pin', kn: 'ಪಿನ್ ನೋಡಿ' },
+  fleet_step1Qr: {
+    en: 'Step 1 · Physical Bin QR Presence',
+    kn: 'ಹಂತ 1 · ಭೌತಿಕ ಬಿನ್ QR ಹಾಜರಾತಿ',
+  },
+  fleet_verifyQrBtn: {
+    en: 'Verify Bin QR Scan',
+    kn: 'ಬಿನ್ QR ಸ್ಕ್ಯಾನ್ ದೃಢೀಕರಿಸಿ',
+  },
+  fleet_step2Proof: {
+    en: 'Step 2 · Before → After Proof Uploader',
+    kn: 'ಹಂತ 2 · ಮೊದಲು → ನಂತರ ಸಾಕ್ಷ್ಯ ಫೋಟೋ',
+  },
+  fleet_lockChecklist: {
+    en: 'Required to unlock closure:',
+    kn: 'ಮುಕ್ತಾಯಕ್ಕೆ ಅಗತ್ಯವಿರುವ 3 ಹಂತಗಳು:',
   },
   fleet_verifyCleaned: {
     en: 'Verify & Mark Cleaned',
     kn: 'ಪರಿಶೀಲಿಸಿ ಸ್ವಚ್ಛವೆಂದು ಗುರುತಿಸಿ',
   },
+  fleet_mixedTitle: {
+    en: 'Mixed-Waste Standoff Handler',
+    kn: 'ಮಿಶ್ರ ತ್ಯಾಜ್ಯ ವಿವಾದ ದಾಖಲೆ',
+  },
+  fleet_rejectMixed: {
+    en: 'Reject Unsegregated Waste',
+    kn: 'ವಿಂಗಡಿಸದ ತ್ಯಾಜ್ಯ ತಿರಸ್ಕರಿಸಿ',
+  },
+
+  // Public Audit View
   audit_title: { en: 'Public Audit (Open)', kn: 'ಸಾರ್ವಜನಿಕ ಲೆಕ್ಕಪರಿಶೋಧನೆ' },
   audit_subtitle: {
     en: 'Zero-login visual proof ledger, ward ratings & GPS payout audit',
     kn: 'ದೃಶ್ಯ ಸಾಕ್ಷ್ಯ ದಾಖಲೆ, ವಾರ್ಡ್ ರೇಟಿಂಗ್ ಮತ್ತು GPS ಪಾವತಿ ಲೆಕ್ಕಪರಿಶೋಧನೆ',
   },
+  audit_gallery: {
+    en: 'Verified Clean Proof Gallery',
+    kn: 'ದೃಢೀಕೃತ ಸ್ವಚ್ಛತಾ ಸಾಕ್ಷ್ಯ ಗ್ಯಾಲರಿ',
+  },
+  audit_relapsePrompt: {
+    en: '7/30/90-Day Recurrence Check:',
+    kn: '7/30/90-ದಿನದ ಮರುಪರಿಶೀಲನೆ:',
+  },
+  audit_stillClean: {
+    en: 'Still Clean ✓',
+    kn: 'ಇನ್ನೂ ಸ್ವಚ್ಛವಾಗಿದೆ ✓',
+  },
+  audit_relapsed: {
+    en: 'Relapsed!',
+    kn: 'ಮತ್ತೆ ಕಸ ಬಿದ್ದಿದೆ!',
+  },
+  audit_leaderboard: {
+    en: 'Ward-by-Ward Public Leaderboard',
+    kn: 'ವಾರ್ಡ್-ವಾರು ಸಾರ್ವಜನಿಕ ಪಟ್ಟಿ',
+  },
+  audit_ledger: {
+    en: 'BSWML GPS-Verified Contractor Billing Ledger',
+    kn: 'BSWML GPS-ದೃಢೀಕೃತ ಗುತ್ತಿಗೆದಾರ ಪಾವತಿ ಲೆಡ್ಜರ್',
+  },
+  audit_openQueue: {
+    en: 'Open Unresolved Audit Queue',
+    kn: 'ಬಾಕಿ ಇರುವ ದೂರುಗಳ ಪಟ್ಟಿ',
+  },
+
+  // Govt Command & Data Analyst
   command_title: { en: 'Govt Command', kn: 'ಸರ್ಕಾರಿ ಕಮಾಂಡ್' },
   command_subtitle: {
     en: 'DBSCAN bins, workforce deficit simulator & road-cut moratorium',
     kn: 'ಸ್ಮಾರ್ಟ್ ಬಿನ್ ಕ್ಲಸ್ಟರ್, ಸಿಬ್ಬಂದಿ ಕೊರತೆ ಮತ್ತು ರಸ್ತೆ ಅಗೆತ ನಿಷೇಧ',
+  },
+  command_clusters: {
+    en: 'AI Spatial Clustering & Smart Bin Placement (150m)',
+    kn: 'AI ಸ್ಮಾರ್ಟ್ ಬಿನ್ ಕ್ಲಸ್ಟರ್ ಸ್ಥಾಪನೆ (150ಮೀ)',
+  },
+  command_deficit: {
+    en: 'Fleet, Workforce & New Jobs Deficit Calculator',
+    kn: 'ವಾಹನ, ಸಿಬ್ಬಂದಿ ಮತ್ತು ಹೊಸ ಉದ್ಯೋಗ ಕೊರತೆ ಲೆಕ್ಕ',
+  },
+  command_reallocate: {
+    en: 'Reallocate Surplus Fleet (Balance Deficits to 0)',
+    kn: 'ಹೆಚ್ಚುವರಿ ವಾಹನ ಮರುಹಂಚಿಕೆ (ಕೊರತೆ ಶೂನ್ಯಗೊಳಿಸಿ)',
+  },
+  command_roadCuts: {
+    en: 'Multi-Agency Road-Cut Graph & Moratorium',
+    kn: 'ರಸ್ತೆ ಅಗೆತ ನಕ್ಷೆ ಮತ್ತು 6-ತಿಂಗಳ ನಿಷೇಧ',
   },
   command_playbooks: {
     en: '3 Cited Playbooks for Human Officer Approval',
@@ -263,14 +425,41 @@ export const DICT = {
   },
   analyst_title: { en: 'Civic Data Analyst', kn: 'ನಾಗರಿಕ ಡೇಟಾ ವಿಶ್ಲೇಷಕ' },
   analyst_subtitle: {
-    en: 'Live Bengaluru telemetry, global playbooks & action dossier',
-    kn: 'ಬೆಂಗಳೂರು ನೇರ ಅಂಕಿಅಂಶಗಳು, ಕಾರ್ಯತಂತ್ರಗಳು ಮತ್ತು ವರದಿ',
+    en: 'Live Bengaluru telemetry, 3 cited playbooks & action dossier',
+    kn: 'ಬೆಂಗಳೂರು ನೇರ ಅಂಕಿಅಂಶಗಳು, 3 ಕಾರ್ಯತಂತ್ರಗಳು ಮತ್ತು ವರದಿ',
+  },
+
+  // Modals (Login / Councillor / Escalation)
+  login_title: {
+    en: 'Officer / Citizen Identity (Optional)',
+    kn: 'ಅಧಿಕಾರಿ / ನಾಗರಿಕ ಗುರುತು (ಐಚ್ಛಿಕ)',
+  },
+  login_officer: { en: 'BBMP / BSWML Officer', kn: 'ಬಿಬಿಎಂಪಿ / BSWML ಅಧಿಕಾರಿ' },
+  login_citizen: { en: 'Bengaluru Citizen', kn: 'ಬೆಂಗಳೂರು ನಾಗರಿಕ' },
+  login_activate: { en: 'Activate Session', kn: 'ಸೆಷನ್ ಸಕ್ರಿಯಗೊಳಿಸಿ' },
+  councillor_modalTitle: {
+    en: 'Mail Area Councillor',
+    kn: 'ವಾರ್ಡ್ ಕೌನ್ಸಿಲರ್‌ಗೆ ಇಮೇಲ್ ಮಾಡಿ',
+  },
+  councillor_gmail: { en: 'Open in Gmail Web', kn: 'Gmail ವೆಬ್‌ನಲ್ಲಿ ತೆರೆಯಿರಿ' },
+  councillor_mailto: {
+    en: 'Default Mail App (mailto:)',
+    kn: 'ಇಮೇಲ್ ಆ್ಯಪ್ (mailto:)',
+  },
+  councillor_waForward: {
+    en: 'Forward Notice via WhatsApp',
+    kn: 'ವಾಟ್ಸಾಪ್ ಮೂಲಕ ನೋಟಿಸ್ ಕಳುಹಿಸಿ',
+  },
+  councillor_copyLetter: {
+    en: 'Copy Full Letter',
+    kn: 'ಪೂರ್ಣ ಪತ್ರ ನಕಲಿಸಿ',
+  },
+  escalation_title: {
+    en: 'Roast & Escalate to BBMP / BSWML',
+    kn: 'ಬಿಬಿಎಂಪಿ / BSWML ಗೆ ಎಚ್ಚರಿಕೆ ವರದಿ ಕಳುಹಿಸಿ',
   },
 };
 
-/**
- * Translates a dictionary key according to langMode: 'EN' | 'KN' | 'BILINGUAL'.
- */
 export function tr(key, langMode = 'BILINGUAL', fallbackEn = '') {
   const entry = DICT[key];
   if (!entry) return fallbackEn || key;

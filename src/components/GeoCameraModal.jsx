@@ -174,9 +174,9 @@ function drawSimulatedStreetScene(
   ctx.fillStyle = 'rgba(10, 10, 10, 0.72)';
   ctx.fillRect(w * 0.025, h * 0.035, w * 0.56, h * 0.065);
   ctx.fillStyle = '#E2E8F0';
-  ctx.font = `600 ${Math.round(w * 0.017)}px monospace`;
+  ctx.font = `600 ${Math.round(w * 0.015)}px monospace`;
   ctx.fillText(
-    `SIMULATED FIELD CAM · ${(wardName || 'BENGALURU').toUpperCase()} · ${String(streetName || 'STREET').slice(0, 22)}`,
+    `SIM CAM · W${wardName ? wardName.slice(0, 10).toUpperCase() : 'BLR'} · ${String(streetName || 'STREET').slice(0, 16)}`,
     w * 0.038,
     h * 0.077,
   );
@@ -267,6 +267,7 @@ export default function GeoCameraModal({
   onClose,
 }) {
   const { langMode } = useCivic();
+  const dialogRef = useRef(null);
   const videoRef = useRef(null);
   const simCanvasRef = useRef(null);
   const streamRef = useRef(null);
@@ -297,12 +298,35 @@ export default function GeoCameraModal({
 
   useEffect(() => {
     if (!isOpen) return undefined;
-    const onEsc = (e) => {
-      if (e.key === 'Escape') onClose?.();
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        if (capturedPreview) {
+          setCapturedPreview(null);
+        } else {
+          onClose?.();
+        }
+        return;
+      }
+      if (e.key === 'Tab' && dialogRef.current) {
+        const focusables = dialogRef.current.querySelectorAll(
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), label[for]',
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
-    window.addEventListener('keydown', onEsc);
-    return () => window.removeEventListener('keydown', onEsc);
-  }, [isOpen, onClose]);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [isOpen, capturedPreview, onClose]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -563,6 +587,7 @@ export default function GeoCameraModal({
     if (!capturedPreview) return;
     onCaptureConfirm?.({
       ...capturedPreview,
+      gpsMode: capturedPreview.gpsSource,
       exifAgeMinutes: 0,
       proximityMeters:
         liveGps.source === 'LIVE_GPS'
@@ -580,7 +605,10 @@ export default function GeoCameraModal({
       aria-modal="true"
       aria-labelledby="geo-camera-modal-title"
     >
-      <div className="max-h-[94dvh] w-full max-w-lg overflow-x-hidden overflow-y-auto rounded-2xl border border-[#DADCE0] bg-white p-4 text-[#202124] shadow-[0_16px_48px_rgba(0,0,0,0.32)]">
+      <div
+        ref={dialogRef}
+        className="max-h-[94dvh] w-full max-w-lg overflow-x-hidden overflow-y-auto rounded-2xl border border-[#DADCE0] bg-white p-4 text-[#202124] shadow-[0_16px_48px_rgba(0,0,0,0.32)]"
+      >
         {/* Modal Header */}
         <div className="flex items-start justify-between gap-2 border-b border-[#E8EAED] pb-3">
           <div className="flex min-w-0 items-center gap-2">

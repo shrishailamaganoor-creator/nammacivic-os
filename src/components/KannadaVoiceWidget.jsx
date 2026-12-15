@@ -12,9 +12,9 @@ import { useCivic } from '../context/CivicContext';
 import { tr } from '../utils/i18n';
 
 const VOICE_LANGS = [
-  { code: 'kn-IN', shortLabel: 'ಕನ್ನಡ', appLang: 'KN' },
-  { code: 'en-IN', shortLabel: 'EN', appLang: 'EN' },
-  { code: 'hi-IN', shortLabel: 'हिन्दी', appLang: null },
+  { code: 'kn-IN', shortLabel: 'ಕನ್ನಡ' },
+  { code: 'en-IN', shortLabel: 'EN' },
+  { code: 'hi-IN', shortLabel: 'हिन्दी' },
 ];
 
 export const VOICE_ICON_CHIPS = [
@@ -52,16 +52,19 @@ const SIMULATED_SAMPLES_BY_MODE = {
     {
       kn: 'ಐಟಿಪಿಎಲ್ ಮುಖ್ಯ ರಸ್ತೆಯಲ್ಲಿ ಕಸದ ರಾಶಿ ಬಿದ್ದಿದೆ, ಬೆಳಿಗ್ಗೆ ಟಿಪ್ಪರ್ ಬಂದಿಲ್ಲ.',
       en: 'Garbage pile dumped on ITPL Main Rd corner, morning tipper did not arrive.',
+      hi: 'आईटीपीएल मुख्य सड़क के कोने पर कचरे का ढेर है, सुबह टिप्पर नहीं आया।',
       chipId: 'GARBAGE',
     },
     {
       kn: 'ಮಳೆನೀರು ಚರಂಡಿ ಕಟ್ಟಿಕೊಂಡು ಕಟ್ಟಡದ ತ್ಯಾಜ್ಯ ರಸ್ತೆಗೆ ಹರಿಯುತ್ತಿದೆ.',
       en: 'Stormwater drain blocked with C&D debris overflowing onto street.',
+      hi: 'बरसाती नाला कचरे और मलबे से बंद है, पानी सड़क पर बह रहा है।',
       chipId: 'DRAIN',
     },
     {
       kn: 'ಮತ್ತೆ ರಸ್ತೆ ಅಗೆತ ಮಾಡಿದ್ದಾರೆ, ಸಾರ್ವಜನಿಕರಿಗೆ ತೊಂದರೆಯಾಗಿದೆ.',
       en: 'Road dug up again without utility duct notice, causing traffic disruption.',
+      hi: 'बिना सूचना फिर से सड़क खोद दी गई है, आने-जाने में भारी दिक्कत है।',
       chipId: 'ROAD_DIGGING',
     },
   ],
@@ -69,16 +72,19 @@ const SIMULATED_SAMPLES_BY_MODE = {
     {
       kn: 'ಸ್ಥಳದ ಕಸ ತೆರವುಗೊಳಿಸಲಾಗಿದೆ, ರಸ್ತೆ ಸ್ವಚ್ಛವಾಗಿದೆ ಮತ್ತು ಫೋಟೋ ಅಪ್‌ಲೋಡ್ ಮಾಡಲಾಗಿದೆ.',
       en: 'Curbside waste cleared, street swept clean and geotagged proof uploaded.',
+      hi: 'सड़क किनारे का कचरा साफ कर दिया गया है और फोटो अपलोड हो गई है।',
       chipId: 'GARBAGE',
     },
     {
       kn: 'ಚರಂಡಿ ಪಕ್ಕದಲ್ಲಿ ಮಿಶ್ರ ಕಸ ಮತ್ತು ಕಟ್ಟಡ ತ್ಯಾಜ್ಯ ಕಂಡುಬಂದಿದೆ.',
       en: 'Mixed waste and C&D rubble detected alongside stormwater drain.',
+      hi: 'नाले के पास मिश्रित कचरा और निर्माण मलबा पाया गया है।',
       chipId: 'DRAIN',
     },
     {
       kn: 'ರಸ್ತೆ ಅಗೆತ ಸ್ಥಳದಲ್ಲಿ ಟಿಪ್ಪರ್ ಮಾರ್ಗ ಬದಲಾವಣೆ ಅಗತ್ಯವಿದೆ.',
       en: 'Tipper detour required due to active utility road trench.',
+      hi: 'सड़क खुदाई के कारण टिप्पर का मार्ग बदलना आवश्यक है।',
       chipId: 'ROAD_DIGGING',
     },
   ],
@@ -136,7 +142,7 @@ export default function KannadaVoiceWidget({
   onTranscriptChange,
   onChipSelect,
 }) {
-  const { langMode, setLangMode } = useCivic();
+  const { langMode } = useCivic();
   const [voiceLang, setVoiceLang] = useState('kn-IN');
   const [isListening, setIsListening] = useState(false);
   const [statusNotice, setStatusNotice] = useState(null);
@@ -163,9 +169,6 @@ export default function KannadaVoiceWidget({
 
   const handleVoiceLangSelect = (langObj) => {
     setVoiceLang(langObj.code);
-    if (langObj.appLang) {
-      setLangMode(langObj.appLang);
-    }
   };
 
   const handleToggleMic = () => {
@@ -242,18 +245,20 @@ export default function KannadaVoiceWidget({
     const sample = samples[simIndex % samples.length];
     setSimIndex((prev) => prev + 1);
     const outText =
-      langMode === 'EN' || voiceLang === 'en-IN'
-        ? sample.en
-        : langMode === 'KN'
-          ? sample.kn
-          : `${sample.kn} (${sample.en})`;
+      voiceLang === 'hi-IN'
+        ? sample.hi
+        : voiceLang === 'en-IN' || langMode === 'EN'
+          ? sample.en
+          : langMode === 'KN'
+            ? sample.kn
+            : `${sample.kn} (${sample.en})`;
     onTranscriptChange?.(outText);
     const chip = VOICE_ICON_CHIPS.find((c) => c.id === sample.chipId);
     if (chip) {
       onChipSelect?.(chip);
     }
     setStatusNotice(`Simulated ${voiceLang} voice captured`);
-    speakCivicConfirmation(outText, voiceLang === 'en-IN' ? 'en-IN' : 'kn-IN');
+    speakCivicConfirmation(outText, voiceLang);
   };
 
   return (
@@ -268,20 +273,8 @@ export default function KannadaVoiceWidget({
         <div
           className="inline-flex shrink-0 flex-wrap rounded-full border border-[#DADCE0] bg-white p-0.5"
           role="group"
-          aria-label="Voice & UI language switcher"
+          aria-label="Speech recognition language"
         >
-          <button
-            type="button"
-            onClick={() => setLangMode('BILINGUAL')}
-            aria-pressed={langMode === 'BILINGUAL'}
-            className={`rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors ${
-              langMode === 'BILINGUAL'
-                ? 'bg-[#001D35] text-white'
-                : 'text-[#5F6368] hover:text-[#202124]'
-            }`}
-          >
-            EN+ಕ
-          </button>
           {VOICE_LANGS.map((lang) => {
             const active = voiceLang === lang.code;
             return (
@@ -290,7 +283,7 @@ export default function KannadaVoiceWidget({
                 type="button"
                 onClick={() => handleVoiceLangSelect(lang)}
                 aria-pressed={active}
-                className={`rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                className={`min-h-[32px] rounded-full px-2.5 py-1 text-[10px] font-medium transition-colors ${
                   active
                     ? 'bg-[#1A73E8] text-white'
                     : 'text-[#5F6368] hover:text-[#202124]'

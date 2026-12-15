@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Check,
@@ -14,11 +14,31 @@ import { formatCategoryLabel } from '../utils/spatial';
 
 export default function EscalationModal({ report, openedAtMs, onClose }) {
   const [copiedType, setCopiedType] = useState(null);
+  const [copyBlocked, setCopyBlocked] = useState(false);
+  const dialogRef = useRef(null);
 
   useEffect(() => {
     if (!report) return undefined;
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (e.key === 'Tab' && dialogRef.current) {
+        const focusables = dialogRef.current.querySelectorAll(
+          'button:not([disabled]), a[href]',
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -63,9 +83,14 @@ export default function EscalationModal({ report, openedAtMs, onClose }) {
       `Logged publicly on NammaCivic Open Audit.`,
     ].join('\n');
 
+    const safeBody =
+      body.length > 1400
+        ? `${body.slice(0, 1400)}\n\n[Use Copy Email for full dossier]`
+        : body;
+
     const mailtoHref = `mailto:${encodeURIComponent(toEmail)}?cc=${encodeURIComponent(
       ccEmail,
-    )}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    )}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(safeBody)}`;
 
     const socialPost = [
       `NAMMACIVIC PUBLIC SCORECARD | #${report.id}`,
@@ -95,10 +120,11 @@ export default function EscalationModal({ report, openedAtMs, onClose }) {
   const handleCopy = async (text, kind) => {
     try {
       await navigator.clipboard.writeText(text);
+      setCopyBlocked(false);
       setCopiedType(kind);
       window.setTimeout(() => setCopiedType(null), 2000);
     } catch {
-      // Fallback ignored if clipboard blocked
+      setCopyBlocked(true);
     }
   };
 
@@ -140,8 +166,14 @@ export default function EscalationModal({ report, openedAtMs, onClose }) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="escalation-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-black/10 bg-white text-[#0A0A0A] shadow-[0_20px_50px_rgba(0,0,0,0.18)]">
+      <div
+        ref={dialogRef}
+        className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-black/10 bg-white text-[#0A0A0A] shadow-[0_20px_50px_rgba(0,0,0,0.18)]"
+      >
         <div className="flex items-center justify-between border-b border-black/[0.06] px-5 py-4">
           <div className="flex items-center gap-2">
             <Flame className="h-4 w-4 text-[#DC2626]" aria-hidden="true" />
@@ -185,11 +217,17 @@ export default function EscalationModal({ report, openedAtMs, onClose }) {
             </div>
             <div>
               <div className="text-[10px] text-[#52525B]">Corroborations</div>
-              <div className="font-mono-data font-semibold text-[#D97706]">
+              <div className="font-mono-data font-semibold text-[#92400E]">
                 {report.upvotes} citizens
               </div>
             </div>
           </div>
+
+          {copyBlocked && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-medium text-[#92400E]">
+              Clipboard blocked by browser — select &amp; copy manually from preview below.
+            </div>
+          )}
 
           {/* Pre-written Escalation Email */}
           <section className="space-y-2">
@@ -239,7 +277,7 @@ export default function EscalationModal({ report, openedAtMs, onClose }) {
           <section className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 font-semibold text-[#0A0A0A]">
-                <Share2 className="h-3.5 w-3.5 text-[#D97706]" aria-hidden="true" />
+                <Share2 className="h-3.5 w-3.5 text-[#92400E]" aria-hidden="true" />
                 Public Shame Scorecard (X / Social)
               </span>
               <div className="flex items-center gap-2">

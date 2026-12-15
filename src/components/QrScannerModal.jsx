@@ -119,6 +119,7 @@ export default function QrScannerModal({
 }) {
   const { langMode } = useCivic();
   const canvasRef = useRef(null);
+  const dialogRef = useRef(null);
   const [manualPresetId, setManualPresetId] = useState(null);
 
   const activePreset = useMemo(() => {
@@ -140,11 +141,29 @@ export default function QrScannerModal({
 
   useEffect(() => {
     if (!isOpen) return undefined;
-    const onEsc = (e) => {
-      if (e.key === 'Escape') onClose?.();
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onClose?.();
+        return;
+      }
+      if (e.key === 'Tab' && dialogRef.current) {
+        const focusables = dialogRef.current.querySelectorAll(
+          'button:not([disabled]), select:not([disabled]), a[href]',
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
-    window.addEventListener('keydown', onEsc);
-    return () => window.removeEventListener('keydown', onEsc);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
@@ -164,8 +183,14 @@ export default function QrScannerModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="qr-scanner-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose?.();
+      }}
     >
-      <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-[#DADCE0] bg-white p-4 text-[#202124] shadow-[0_12px_40px_rgba(0,0,0,0.24)]">
+      <div
+        ref={dialogRef}
+        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-[#DADCE0] bg-white p-4 text-[#202124] shadow-[0_12px_40px_rgba(0,0,0,0.24)]"
+      >
         <div className="flex items-start justify-between gap-2 border-b border-[#E8EAED] pb-3">
           <div className="flex items-center gap-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#E8F0FE] text-[#1A73E8]">

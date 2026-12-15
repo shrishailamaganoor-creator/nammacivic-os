@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Info, Search, Share2, ShieldCheck, X } from 'lucide-react';
 import CivicMap from './components/CivicMap';
 import CouncillorMailModal from './components/CouncillorMailModal';
@@ -42,6 +42,7 @@ function RoleDrawer() {
 
 function WorkspaceShell() {
   const {
+    activeRole,
     mobileView,
     setActiveRole,
     setIsLoginModalOpen,
@@ -62,6 +63,21 @@ function WorkspaceShell() {
   } = useCivic();
 
   const [shareCopied, setShareCopied] = useState(false);
+  const drawerScrollRef = useRef(null);
+
+  const visiblePinsCount = useMemo(
+    () =>
+      selectedWard === 'ALL'
+        ? reports.length
+        : reports.filter((r) => r.ward === selectedWard).length,
+    [reports, selectedWard],
+  );
+
+  useEffect(() => {
+    if (drawerScrollRef.current) {
+      drawerScrollRef.current.scrollTop = 0;
+    }
+  }, [activeRole]);
 
   useEffect(() => {
     const handleGlobalKeyDown = (event) => {
@@ -86,7 +102,8 @@ function WorkspaceShell() {
         isEditingField ||
         event.ctrlKey ||
         event.metaKey ||
-        event.altKey
+        event.altKey ||
+        document.querySelector('[role="dialog"][aria-modal="true"]')
       ) {
         return;
       }
@@ -133,7 +150,7 @@ function WorkspaceShell() {
       {/* Google Maps-Style Left Sidebar (Desktop) / Split Bottom Sheet (Mobile so map stays visible above) */}
       <aside
         aria-label="Civic governance sidebar and action list"
-        className={`fixed top-[42dvh] right-0 bottom-0 left-0 z-20 flex flex-col overflow-hidden rounded-t-2xl border-t border-[#DADCE0] bg-white text-[#202124] shadow-[0_-6px_24px_rgba(60,64,67,0.22)] lg:top-0 lg:right-auto lg:bottom-0 lg:left-0 lg:w-[408px] lg:rounded-none lg:border-t-0 lg:border-r lg:shadow-[2px_0_12px_rgba(60,64,67,0.16)] ${
+        className={`fixed top-[34dvh] right-0 bottom-0 left-0 z-20 flex flex-col overflow-hidden rounded-t-2xl border-t border-[#DADCE0] bg-white text-[#202124] shadow-[0_-6px_24px_rgba(60,64,67,0.22)] lg:top-0 lg:right-auto lg:bottom-0 lg:left-0 lg:w-[408px] lg:rounded-none lg:border-t-0 lg:border-r lg:shadow-[2px_0_12px_rgba(60,64,67,0.16)] ${
           mobileView === 'PANEL' ? 'flex' : 'hidden lg:flex'
         }`}
       >
@@ -186,13 +203,13 @@ function WorkspaceShell() {
         {/* Google Maps "Results ⓘ  Share" Bar */}
         <div className="flex items-center justify-between border-b border-[#E8EAED] px-4 py-2.5">
           <div className="flex items-center gap-1.5 text-sm font-medium text-[#202124]">
-            <span>Results</span>
+            <span>{tr('app_results', langMode)}</span>
             <Info
               className="h-3.5 w-3.5 text-[#70757A]"
               aria-hidden="true"
             />
             <span className="font-mono-data ml-1 text-xs font-normal text-[#70757A]">
-              ({reports.length} pins)
+              ({visiblePinsCount} {tr('app_pins', langMode)})
             </span>
           </div>
           <div className="flex items-center gap-3">
@@ -202,7 +219,7 @@ function WorkspaceShell() {
                 onClick={() => setSelectedWard('ALL')}
                 className="text-xs font-medium text-[#1A73E8] hover:underline"
               >
-                All Wards
+                {tr('app_allWards', langMode)}
               </button>
             )}
             <button
@@ -213,12 +230,14 @@ function WorkspaceShell() {
               {shareCopied ? (
                 <>
                   <Check className="h-3.5 w-3.5 text-[#188038]" />
-                  <span className="text-[#188038]">Copied</span>
+                  <span className="text-[#188038]">
+                    {tr('app_copied', langMode)}
+                  </span>
                 </>
               ) : (
                 <>
                   <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Share</span>
+                  <span>{tr('app_share', langMode)}</span>
                 </>
               )}
             </button>
@@ -227,6 +246,7 @@ function WorkspaceShell() {
 
         {/* Scrollable Google Maps List & Analysis Body */}
         <div
+          ref={drawerScrollRef}
           className={`flex-1 overflow-y-auto px-4 py-3 ${
             undoToast ? 'pb-20' : ''
           }`}
@@ -243,7 +263,7 @@ function WorkspaceShell() {
               onChange={(e) => setFilterByMapBounds(e.target.checked)}
               className="h-4 w-4 rounded border-[#DADCE0] accent-[#1A73E8]"
             />
-            <span>Update results when map moves</span>
+            <span>{tr('app_updateMapMove', langMode)}</span>
           </label>
           {filterByMapBounds && (
             <span className="font-mono-data text-[10px] font-semibold text-[#1A73E8]">

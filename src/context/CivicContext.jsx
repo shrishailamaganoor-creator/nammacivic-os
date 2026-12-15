@@ -11,7 +11,10 @@ import {
   createSeedData,
   STREET_PRESETS,
 } from '../data/bengaluruSeed';
-import { computeSmartBinClusters } from '../utils/spatial';
+import {
+  computeSmartBinClusters,
+  computeWardResourceForecast,
+} from '../utils/spatial';
 
 export const CIVIC_STORAGE_KEY = 'nammacivic_os_state_v1';
 
@@ -143,7 +146,8 @@ export function CivicProvider({ children }) {
   const [liveStreamEnabled, setLiveStreamEnabled] = useState(false);
   const [lastStreamTick, setLastStreamTick] = useState('2026-12-15T15:56:02+05:30');
   const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
-  const [mobileView, setMobileView] = useState('MAP');
+  const [mobileView, setMobileView] = useState('PANEL');
+  const [undoRevision, setUndoRevision] = useState(0);
   const [selectedStreetId, setSelectedStreetId] = useState(
     STREET_PRESETS[0].id,
   );
@@ -221,6 +225,18 @@ export function CivicProvider({ children }) {
     return queuedCount;
   }, [civicState.offlineQueue?.length]);
 
+  // Mount auto-flush if persisted offline queue exists while online (defer via timeout so effect stays clean)
+  useEffect(() => {
+    const queuedCount = civicState.offlineQueue?.length || 0;
+    if (!effectiveOnline || queuedCount === 0) return undefined;
+    const timer = window.setTimeout(() => {
+      flushQueueNow();
+    }, 60);
+    return () => window.clearTimeout(timer);
+    // Run intentionally once on mount to clear stale queued items when already online
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Listen to browser online/offline connectivity transitions
   useEffect(() => {
     const handleOnline = () => {
@@ -295,6 +311,7 @@ export function CivicProvider({ children }) {
     if (!undoToast?.onUndo) return;
     undoToast.onUndo();
     setUndoToast(null);
+    setUndoRevision((prev) => prev + 1);
   }, [undoToast]);
 
   const smartBinClusters = useMemo(
@@ -383,6 +400,7 @@ export function CivicProvider({ children }) {
     setLiveStreamEnabled(false);
     setSimulatedOffline(false);
     setLangMode('BILINGUAL');
+    setMobileView('PANEL');
     setSelectedStreetId(STREET_PRESETS[0].id);
     setCitizenDraftPin(null);
     setOptimizedRoute(null);
@@ -769,24 +787,166 @@ export function CivicProvider({ children }) {
     [civicState.wards],
   );
 
-  const reallocateSurplusFleet = useCallback(() => {
+  const relapseReport = useCallback(
+    (reportId, windowLabel = '7d') => {
+      const target = civicState.reports.find((r) => r.id === reportId);
+      if (!target) return;
+      const prevState = {
+        status: target.status,
+        afterPhoto: target.afterPhoto,
+        resolvedAt: target.resolvedAt,
+        slaHoursRemaining: target.slaHoursRemaining,
+        recurrenceCount: target.recurrenceCount || 0,
+        chronicWatchlist: Boolean(target.chronicWatchlist),
+        lastRecurrenceCheck: target.lastRecurrenceCheck || null,
+      };
+      const nextRecurrence = (target.recurrenceCount || 0) + 1;
+      const checkedAt = getLocalIsoTimestamp();
+
+      setCivicState((prev) => ({
+        ...prev,
+        reports: prev.reports.map((r) =>
+          r.id === reportId
+            ? {
+                ...r,
+                status: 'OPEN',
+                afterPhoto: null,
+                resolvedAt: null,
+                slaHoursRemaining: 12,
+                recurrenceCount: nextRecurrence,
+                chronicWatchlist: nextRecurrence >= 2,
+                lastRecurrenceCheck: {
+                  status: 'RELAPSED',
+                  windowLabel,
+                  checkedAt,
+                },
+              }
+            : r,
+        ),
+      }));
+
+      setUndoToast({
+        id: `undo-relapse-${reportId}-${Date.now()}`,
+        message:
+          nextRecurrence >= 2
+            ? `Chronic Watchlist Flagged (#${reportId})`
+            : `Relapse Logged (#${reportId} re-opened)`,
+        detail: `${target.streetName} · ${nextRecurrence}x recurrence`,
+        onUndo: () => {
+          setCivicState((curr) => ({
+            ...curr,
+            reports: curr.reports.map((r) =>
+              r.id === reportId ? { ...r, ...prevState } : r,
+            ),
+          }));
+        },
+      });
+    },
+    [civicState.reports],
+  );
+
+  const confirmStillClean = useCallback((reportId, windowLabel = '30d') => {
+    const checkedAt = getLocalIsoTimestamp();
     setCivicState((prev) => ({
       ...prev,
-      wards: prev.wards.map((w) => {
-        if (w.assignedTippers >= w.requiredTippers) {
-          return w;
-        }
-        const addedTippers = Math.min(2, w.requiredTippers - w.assignedTippers);
-        return {
-          ...w,
-          assignedTippers: w.assignedTippers + addedTippers,
-          assignedWorkers: w.assignedWorkers + addedTippers * 2,
-          pickupConsistencyPct: Math.min(100, w.pickupConsistencyPct + 5),
-          infraScore: Math.min(100, (w.infraScore ?? 65) + 4),
-        };
-      }),
+      reports: prev.reports.map((r) =>
+        r.id === reportId
+          ? {
+              ...r,
+              lastRecurrenceCheck: {
+                status: 'STILL_CLEAN',
+                windowLabel,
+                checkedAt,
+              },
+            }
+          : r,
+      ),
     }));
   }, []);
+
+  const reallocateSurplusFleet = useCallback(
+    (forecastOptions = {}) => {
+      const prevWards = civicState.wards;
+      let totalShifted = 0;
+
+      setCivicState((prev) => {
+        const computed = prev.wards.map((w) => {
+          const forecast = computeWardResourceForecast(
+            w,
+            smartBinClusters,
+            {
+              ...forecastOptions,
+              policySimulations: prev.policySimulations,
+            },
+          );
+          return { ward: w, forecast };
+        });
+
+        // First collect any real surplus tippers above forecast need
+        let surplusPool = computed.reduce(
+          (sum, item) =>
+            sum +
+            Math.max(
+              0,
+              item.ward.assignedTippers - item.forecast.aiRequiredTippers,
+            ),
+          0,
+        );
+
+        return {
+          ...prev,
+          wards: computed.map(({ ward, forecast }) => {
+            if (ward.assignedTippers > forecast.aiRequiredTippers) {
+              const donated =
+                ward.assignedTippers - forecast.aiRequiredTippers;
+              return {
+                ...ward,
+                assignedTippers: ward.assignedTippers - donated,
+                assignedWorkers: Math.max(
+                  0,
+                  ward.assignedWorkers - donated * 2,
+                ),
+              };
+            }
+            const deficit = Math.max(
+              0,
+              forecast.aiRequiredTippers - ward.assignedTippers,
+            );
+            if (deficit === 0) return ward;
+            totalShifted += deficit;
+            const fromSurplus = Math.min(deficit, surplusPool);
+            surplusPool = Math.max(0, surplusPool - fromSurplus);
+            return {
+              ...ward,
+              assignedTippers: ward.assignedTippers + deficit,
+              assignedWorkers: ward.assignedWorkers + deficit * 2,
+              pickupConsistencyPct: Math.min(
+                100,
+                ward.pickupConsistencyPct + 6,
+              ),
+              infraScore: Math.min(100, (ward.infraScore ?? 65) + 6),
+            };
+          }),
+        };
+      });
+
+      setUndoToast({
+        id: `undo-reallocate-${Date.now()}`,
+        message: 'Balanced Fleet Deficits to 0',
+        detail:
+          totalShifted > 0
+            ? `Shifted surplus + approved ${totalShifted} requisition units`
+            : 'All ward fleets match projected SLA demand',
+        onUndo: () => {
+          setCivicState((curr) => ({
+            ...curr,
+            wards: prevWards,
+          }));
+        },
+      });
+    },
+    [civicState.wards, smartBinClusters],
+  );
 
   const toggleRoadMoratorium = useCallback(
     (corridorId) => {
@@ -988,6 +1148,7 @@ export function CivicProvider({ children }) {
       closeCouncillorMailer,
       escalateToCouncillor,
       undoToast,
+      undoRevision,
       dismissUndoToast,
       executeUndo,
       mapLayers,
@@ -1002,6 +1163,8 @@ export function CivicProvider({ children }) {
       flushOfflineQueue,
       extortionDailyLimitReached,
       fileSealedExtortionPacket,
+      relapseReport,
+      confirmStillClean,
       langMode,
       setLangMode,
       isLoginModalOpen,
@@ -1049,6 +1212,7 @@ export function CivicProvider({ children }) {
       closeCouncillorMailer,
       escalateToCouncillor,
       undoToast,
+      undoRevision,
       dismissUndoToast,
       executeUndo,
       mapLayers,
@@ -1062,6 +1226,8 @@ export function CivicProvider({ children }) {
       flushOfflineQueue,
       extortionDailyLimitReached,
       fileSealedExtortionPacket,
+      relapseReport,
+      confirmStillClean,
       langMode,
       isLoginModalOpen,
       mobileView,

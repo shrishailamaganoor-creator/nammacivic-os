@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { LogOut, Shield, User, X } from 'lucide-react';
 import { useCivic } from '../context/CivicContext';
+import { tr } from '../utils/i18n';
 
 export default function LoginModal() {
   const {
@@ -10,18 +12,36 @@ export default function LoginModal() {
     loginSession,
     logoutSession,
     wards,
+    langMode,
   } = useCivic();
 
   const [mode, setMode] = useState('OFFICER');
   const [name, setName] = useState('Raghavendra Rao (SI)');
   const [identifier, setIdentifier] = useState('si.mahadevapura82@bbmp.gov.in');
   const [ward, setWard] = useState('Mahadevapura');
+  const dialogRef = useRef(null);
 
   useEffect(() => {
     if (!isLoginModalOpen) return undefined;
     const onKeyDown = (event) => {
       if (event.key === 'Escape') {
         setIsLoginModalOpen(false);
+        return;
+      }
+      if (event.key === 'Tab' && dialogRef.current) {
+        const focusables = dialogRef.current.querySelectorAll(
+          'button:not([disabled]), input:not([disabled]), select:not([disabled]), a[href]',
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -52,14 +72,20 @@ export default function LoginModal() {
     });
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/35 p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby="login-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setIsLoginModalOpen(false);
+      }}
     >
-      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-black/10 bg-white text-[#0A0A0A] shadow-[0_20px_50px_rgba(0,0,0,0.18)]">
+      <div
+        ref={dialogRef}
+        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-black/10 bg-white text-[#0A0A0A] shadow-[0_20px_50px_rgba(0,0,0,0.18)]"
+      >
         <div className="flex items-center justify-between border-b border-black/[0.06] px-5 py-4">
           <div className="flex items-center gap-2">
             <Shield className="h-4 w-4 text-[#059669]" aria-hidden="true" />
@@ -67,7 +93,7 @@ export default function LoginModal() {
               id="login-modal-title"
               className="text-sm font-semibold text-[#0A0A0A]"
             >
-              Officer / Citizen Identity (Optional)
+              {tr('login_title', langMode)}
             </h2>
           </div>
           <button
@@ -113,7 +139,7 @@ export default function LoginModal() {
               }`}
             >
               <Shield className="h-3.5 w-3.5" aria-hidden="true" />
-              BBMP / BSWML Officer
+              {tr('login_officer', langMode)}
             </button>
             <button
               type="button"
@@ -125,7 +151,7 @@ export default function LoginModal() {
               }`}
             >
               <User className="h-3.5 w-3.5" aria-hidden="true" />
-              Bengaluru Citizen
+              {tr('login_citizen', langMode)}
             </button>
           </div>
 
@@ -193,12 +219,13 @@ export default function LoginModal() {
                 type="submit"
                 className="min-h-[44px] rounded-xl bg-[#0A0A0A] px-4 py-2 text-xs font-medium text-white shadow-sm transition-colors hover:bg-neutral-800"
               >
-                Activate Session
+                {tr('login_activate', langMode)}
               </button>
             </div>
           </form>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

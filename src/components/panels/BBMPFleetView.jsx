@@ -79,6 +79,7 @@ export default function BBMPFleetView() {
   const [afterPhoto, setAfterPhoto] = useState(null);
   const [secondAnglePhoto, setSecondAnglePhoto] = useState(null);
   const [qrVerifiedAsset, setQrVerifiedAsset] = useState(null);
+  const [qrError, setQrError] = useState(null);
   const [isWorkerQrModalOpen, setIsWorkerQrModalOpen] = useState(false);
   const [isWorkerCameraOpen, setIsWorkerCameraOpen] = useState(false);
   const [isAfterStaleSim, setIsAfterStaleSim] = useState(false);
@@ -187,6 +188,7 @@ export default function BBMPFleetView() {
     setAfterPhoto(null);
     setSecondAnglePhoto(null);
     setQrVerifiedAsset(null);
+    setQrError(null);
     setIsAfterStaleSim(false);
     setLockCountdown(null);
     setMixedPhoto(null);
@@ -377,6 +379,7 @@ export default function BBMPFleetView() {
     setAfterPhoto(null);
     setSecondAnglePhoto(null);
     setQrVerifiedAsset(null);
+    setQrError(null);
     setLockCountdown(null);
     setMixedPhoto(null);
   };
@@ -427,11 +430,21 @@ export default function BBMPFleetView() {
         : activeResolutionTicket.officerEmail,
       mixedPhoto.url,
     );
+    speakCivicConfirmation(
+      `Dispute logged on ${activeResolutionTicket.id}. Crew shielded from SLA penalty.`,
+      'en-IN',
+    );
     setActionBanner({
       tone: 'amber',
       text: `Dispute logged on #${activeResolutionTicket.id} (${mixedReasonTag}). Worker protected from SLA penalty.`,
     });
     setResolutionTicketId(null);
+    setAfterPhoto(null);
+    setSecondAnglePhoto(null);
+    setQrVerifiedAsset(null);
+    setQrError(null);
+    setLockCountdown(null);
+    setIsAfterStaleSim(false);
     setMixedPhoto(null);
     setMixedNotes('');
   };
@@ -475,7 +488,7 @@ export default function BBMPFleetView() {
               />
               <div className="min-w-0">
                 <div className="truncate text-[13px] font-medium text-[#202124]">
-                  Live 360° Dashcam Strip · {activeTruck.id}
+                  {tr('fleet_dashcamStrip', langMode)} · {activeTruck.id}
                 </div>
                 <div className="font-mono-data truncate text-[11px] text-[#70757A]">
                   {activeTruck.dashcamSnapshots.length} frames · DPDP Auto-Blurred
@@ -535,7 +548,7 @@ export default function BBMPFleetView() {
                               ? 'text-[#188038]'
                               : snap.flag === 'OVERFLOW_DETECTED'
                                 ? 'text-[#D93025]'
-                                : 'text-[#B06000]'
+                                : 'text-[#92400E]'
                           }`}
                         >
                           {snap.flag}
@@ -549,10 +562,10 @@ export default function BBMPFleetView() {
               <button
                 type="button"
                 onClick={handleSimulateCameraDetection}
-                className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-full bg-[#FEF7E0] px-3 py-2 text-xs font-medium text-[#B06000] hover:bg-[#FDE9A8]"
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-[#92400E] hover:bg-amber-100 sm:min-h-[38px]"
               >
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                Simulate Camera Waste Detection
+                {tr('fleet_simCamFlag', langMode)}
               </button>
             </div>
           )}
@@ -571,7 +584,7 @@ export default function BBMPFleetView() {
             <Mic className="h-4 w-4 shrink-0 text-[#1A73E8]" aria-hidden="true" />
             <div className="min-w-0">
               <div className="truncate text-[13px] font-medium text-[#202124]">
-                Speak in Kannada / ಕನ್ನಡದಲ್ಲಿ ಹೇಳಿ (Crew Voice Report)
+                {tr('fleet_crewVoice', langMode)}
               </div>
               <div className="truncate text-[11px] text-[#70757A]">
                 Zero-typing crew field issue &amp; drain/road alert
@@ -598,10 +611,10 @@ export default function BBMPFleetView() {
             <button
               type="button"
               onClick={handleWorkerVoiceQuickReport}
-              className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-full bg-[#1A73E8] px-4 py-2 text-xs font-medium text-white shadow-2xs hover:bg-[#1557B0]"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full bg-[#1A73E8] px-4 py-2 text-xs font-medium text-white shadow-2xs hover:bg-[#1557B0] sm:min-h-[42px]"
             >
               <Mic className="h-3.5 w-3.5" aria-hidden="true" />
-              Log Crew Voice Issue at {activeTruck?.id} GPS
+              {tr('fleet_logVoiceBtn', langMode)} ({activeTruck?.id})
             </button>
           </div>
         )}
@@ -671,10 +684,10 @@ export default function BBMPFleetView() {
                   focusMap(pos, 15);
                   setMobileView('MAP');
                 }}
-                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#C2E7FF]/70 px-3 py-1 text-[11px] font-medium text-[#001D35] hover:bg-[#C2E7FF]"
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-full bg-[#C2E7FF]/70 px-3 py-1.5 text-[11px] font-medium text-[#001D35] hover:bg-[#C2E7FF] sm:min-h-[32px] sm:py-1"
               >
                 <MapPin className="h-3 w-3" aria-hidden="true" />
-                Locate
+                {tr('fleet_locate', langMode)}
               </button>
             </div>
 
@@ -736,7 +749,7 @@ export default function BBMPFleetView() {
       <section className="pt-3">
         <div className="mb-1 flex items-center justify-between gap-2">
           <h2 className="text-[13px] font-medium text-[#202124]">
-            Assigned Ticket Queue ({sortedOpenTickets.length})
+            {tr('fleet_ticketQueue', langMode)} ({sortedOpenTickets.length})
           </h2>
           <button
             type="button"
@@ -802,10 +815,10 @@ export default function BBMPFleetView() {
                     <button
                       type="button"
                       onClick={() => handleOpenTicketResolution(ticket)}
-                      className="inline-flex items-center gap-1 rounded-full bg-[#C2E7FF]/70 px-3.5 py-1.5 text-xs font-medium text-[#001D35] hover:bg-[#C2E7FF]"
+                      className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#C2E7FF]/70 px-3.5 py-1.5 text-xs font-medium text-[#001D35] hover:bg-[#C2E7FF] sm:min-h-[34px]"
                     >
                       <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                      Upload Proof &amp; Resolve
+                      {tr('fleet_uploadResolve', langMode)}
                     </button>
                     <button
                       type="button"
@@ -814,10 +827,10 @@ export default function BBMPFleetView() {
                         focusMap([ticket.lat, ticket.lng], 17);
                         setMobileView('MAP');
                       }}
-                      className="inline-flex items-center gap-1 rounded-full border border-[#DADCE0] bg-white px-3 py-1.5 text-xs font-medium text-[#3C4043] hover:bg-[#F8F9FA]"
+                      className="inline-flex min-h-[44px] items-center gap-1 rounded-full border border-[#DADCE0] bg-white px-3 py-1.5 text-xs font-medium text-[#3C4043] hover:bg-[#F8F9FA] sm:min-h-[34px]"
                     >
                       <MapPin className="h-3.5 w-3.5 text-[#1A73E8]" aria-hidden="true" />
-                      Fly to Pin
+                      {tr('fleet_flyPin', langMode)}
                     </button>
                   </div>
                 </div>
@@ -872,6 +885,22 @@ export default function BBMPFleetView() {
             </div>
 
             <div className="mt-4 space-y-4 text-xs">
+              {actionBanner && (
+                <div
+                  className={`rounded-xl border px-3 py-2 text-[11px] font-medium ${
+                    actionBanner.tone === 'emerald'
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                      : actionBanner.tone === 'cobalt'
+                        ? 'border-[#0052CC]/25 bg-[#0052CC]/10 text-[#0052CC]'
+                        : actionBanner.tone === 'crimson'
+                          ? 'border-rose-200 bg-rose-50 text-rose-800'
+                          : 'border-amber-200 bg-amber-50 text-[#92400E]'
+                  }`}
+                >
+                  {actionBanner.text}
+                </div>
+              )}
+
               {/* Fixed h-44 w-full BEFORE Photo */}
               <div>
                 <div className="mb-1 flex items-center justify-between text-[10px] text-[#52525B]">
@@ -894,18 +923,24 @@ export default function BBMPFleetView() {
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-semibold text-[#1967D2]">
                     <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
-                    Step 1 · Physical Bin QR Presence
+                    {tr('fleet_step1Qr', langMode)}
                   </span>
                   {qrVerifiedAsset ? (
                     <span className="font-mono-data rounded-full bg-[#E6F4EA] px-2 py-0.5 text-[10px] font-semibold text-[#188038]">
                       QR VERIFIED ✓
                     </span>
                   ) : (
-                    <span className="font-mono-data rounded-full bg-[#FEF7E0] px-2 py-0.5 text-[10px] font-semibold text-[#B06000]">
+                    <span className="font-mono-data rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-[#92400E]">
                       REQUIRED
                     </span>
                   )}
                 </div>
+
+                {qrError && (
+                  <div className="rounded-lg border border-rose-200 bg-[#FCE8E6] px-2.5 py-1.5 text-[11px] font-medium text-[#C5221F]">
+                    {qrError}
+                  </div>
+                )}
 
                 {qrVerifiedAsset ? (
                   <div className="flex items-center justify-between gap-2 rounded-lg border border-[#CEEAD6] bg-white px-2.5 py-1.5 text-[11px] text-[#137333]">
@@ -914,7 +949,10 @@ export default function BBMPFleetView() {
                     </span>
                     <button
                       type="button"
-                      onClick={() => setQrVerifiedAsset(null)}
+                      onClick={() => {
+                        setQrVerifiedAsset(null);
+                        setQrError(null);
+                      }}
                       className="shrink-0 text-[10px] underline"
                     >
                       Re-scan
@@ -924,10 +962,10 @@ export default function BBMPFleetView() {
                   <button
                     type="button"
                     onClick={() => setIsWorkerQrModalOpen(true)}
-                    className="inline-flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-full bg-[#1A73E8] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1557B0]"
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full bg-[#1A73E8] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1557B0]"
                   >
                     <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
-                    Verify Bin QR Scan
+                    {tr('fleet_verifyQrBtn', langMode)}
                   </button>
                 )}
               </section>
@@ -940,20 +978,20 @@ export default function BBMPFleetView() {
                       className="h-3.5 w-3.5 text-[#059669]"
                       aria-hidden="true"
                     />
-                    Step 2 · Before → After Proof Uploader
+                    {tr('fleet_step2Proof', langMode)}
                   </span>
                   <div className="grid grid-cols-2 gap-1.5">
                     <button
                       type="button"
                       onClick={() => setIsWorkerCameraOpen(true)}
-                      className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl bg-[#1A73E8] px-2.5 py-1.5 text-center text-[10px] font-semibold leading-snug text-white shadow-2xs hover:bg-[#1557B0]"
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl bg-[#1A73E8] px-2.5 py-1.5 text-center text-[10px] font-semibold leading-snug text-white shadow-2xs hover:bg-[#1557B0] sm:min-h-[38px]"
                     >
                       <Camera className="h-3 w-3 shrink-0" aria-hidden="true" />
                       <span>{tr('drawer_useLiveCam', langMode)}</span>
                     </button>
                     <label
                       htmlFor="worker-after-upload"
-                      className="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1 rounded-xl border border-black/15 bg-white px-2.5 py-1.5 text-center text-[10px] font-medium leading-snug text-[#0A0A0A] hover:bg-[#F5F5F3]"
+                      className="inline-flex min-h-[44px] cursor-pointer items-center justify-center gap-1 rounded-xl border border-black/15 bg-white px-2.5 py-1.5 text-center text-[10px] font-medium leading-snug text-[#0A0A0A] hover:bg-[#F5F5F3] sm:min-h-[38px]"
                     >
                       <Upload
                         className="h-3 w-3 shrink-0 text-[#059669]"
@@ -971,7 +1009,7 @@ export default function BBMPFleetView() {
                     <button
                       type="button"
                       onClick={handleSampleCleanPhoto}
-                      className="col-span-2 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-center text-[10px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                      className="col-span-2 min-h-[40px] rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-center text-[10px] font-semibold text-emerald-800 hover:bg-emerald-100"
                     >
                       Use Verified Clean Street Sample
                     </button>
@@ -1002,7 +1040,7 @@ export default function BBMPFleetView() {
                   ) : (
                     <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 px-4 text-center text-[11px] text-[#52525B]">
                       <Lock
-                        className="h-4 w-4 text-[#D97706]"
+                        className="h-4 w-4 text-[#92400E]"
                         aria-hidden="true"
                       />
                       <span>
@@ -1026,13 +1064,23 @@ export default function BBMPFleetView() {
                           ? 'Stale Capture (>10m) — Blocked'
                           : `10-Min Live Capture Freshness Verified (${afterPhoto.exifAgeMinutes ?? 0}m ago)`}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setIsAfterStaleSim((prev) => !prev)}
-                        className="rounded-full border border-[#DADCE0] px-2 py-0.5 text-[10px] font-medium text-[#5F6368] hover:bg-[#F8F9FA]"
-                      >
-                        {isAfterStaleSim ? 'Restore Live (<1m)' : 'Test >10m Stale'}
-                      </button>
+                      {isAfterStaleSim ? (
+                        <button
+                          type="button"
+                          onClick={() => setIsWorkerCameraOpen(true)}
+                          className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[10px] font-semibold text-[#C5221F] hover:bg-rose-100"
+                        >
+                          Capture Fresh Photo
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setIsAfterStaleSim(true)}
+                          className="rounded-full border border-[#DADCE0] px-2 py-0.5 text-[10px] font-medium text-[#5F6368] hover:bg-[#F8F9FA]"
+                        >
+                          Test &gt;10m Stale
+                        </button>
+                      )}
                     </div>
 
                     <div className="border-t border-[#E8EAED] pt-2">
@@ -1101,6 +1149,36 @@ export default function BBMPFleetView() {
                   </div>
                 )}
 
+                {/* Upfront 3-Gate Lock Checklist */}
+                <div className="rounded-xl border border-black/[0.06] bg-white px-2.5 py-2 text-[11px]">
+                  <div className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#52525B]">
+                    {tr('fleet_lockChecklist', langMode)}
+                  </div>
+                  <div className="grid grid-cols-1 gap-1 sm:grid-cols-3">
+                    <span
+                      className={`font-medium ${
+                        isQrPresent ? 'text-[#188038]' : 'text-[#92400E]'
+                      }`}
+                    >
+                      {isQrPresent ? '✓' : '○'} Bin QR Matched
+                    </span>
+                    <span
+                      className={`font-medium ${
+                        isAfterFresh ? 'text-[#188038]' : 'text-[#92400E]'
+                      }`}
+                    >
+                      {isAfterFresh ? '✓' : '○'} Photo &lt;10m Fresh
+                    </span>
+                    <span
+                      className={`font-medium ${
+                        isSecondAngleOrLockReady ? 'text-[#188038]' : 'text-[#92400E]'
+                      }`}
+                    >
+                      {isSecondAngleOrLockReady ? '✓' : '○'} 2nd Angle / 30s Lock
+                    </span>
+                  </div>
+                </div>
+
                 {canVerifyAndClean && (
                   <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-[11px] text-emerald-800">
                     <span className="inline-flex items-center gap-1.5 font-semibold">
@@ -1117,7 +1195,7 @@ export default function BBMPFleetView() {
                   onClick={handleVerifyCleaned}
                   className={`inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium shadow-sm transition-colors ${
                     canVerifyAndClean
-                      ? 'bg-[#0A0A0A] text-white hover:bg-neutral-800'
+                      ? 'bg-[#059669] text-white hover:bg-emerald-700'
                       : 'cursor-not-allowed border border-black/10 bg-white text-[#52525B] opacity-50'
                   }`}
                 >
@@ -1134,10 +1212,10 @@ export default function BBMPFleetView() {
               <section className="space-y-2.5 rounded-xl border border-amber-200 bg-amber-50/70 p-3">
                 <div className="flex items-center gap-1.5 font-semibold text-amber-900">
                   <AlertTriangle
-                    className="h-3.5 w-3.5 text-[#D97706]"
+                    className="h-3.5 w-3.5 text-[#92400E]"
                     aria-hidden="true"
                   />
-                  <span>Mixed-Waste Standoff Handler</span>
+                  <span>{tr('fleet_mixedTitle', langMode)}</span>
                 </div>
 
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -1241,12 +1319,12 @@ export default function BBMPFleetView() {
                   onClick={handleRejectMixed}
                   className={`inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium shadow-sm transition-colors ${
                     mixedPhoto && mixedReasonTag
-                      ? 'bg-[#D97706] text-white hover:bg-amber-700'
+                      ? 'bg-[#92400E] text-white hover:bg-amber-900'
                       : 'cursor-not-allowed border border-black/10 bg-white text-[#52525B] opacity-50'
                   }`}
                 >
                   <Ban className="h-3.5 w-3.5" aria-hidden="true" />
-                  Reject Unsegregated Waste
+                  {tr('fleet_rejectMixed', langMode)}
                 </button>
               </section>
             </div>
@@ -1258,6 +1336,18 @@ export default function BBMPFleetView() {
         mode="WORKER"
         defaultWard={activeResolutionTicket?.ward || activeTruck?.ward}
         onScanComplete={(asset) => {
+          if (
+            activeResolutionTicket &&
+            asset.ward &&
+            asset.ward !== activeResolutionTicket.ward
+          ) {
+            setQrError(
+              `Ward Mismatch — Wrong Bin QR (${asset.binId} belongs to ${asset.ward}, expected ${activeResolutionTicket.ward}).`,
+            );
+            setQrVerifiedAsset(null);
+            return;
+          }
+          setQrError(null);
           setQrVerifiedAsset(asset);
           speakCivicConfirmation(
             `Bin QR ${asset.binId} verified at Ward ${asset.wardNumber}.`,

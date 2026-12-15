@@ -424,7 +424,7 @@ export function computeWardLeaderboard(wards, reports, fleet) {
       avgResolutionLabel = `${avgRem}h SLA rem`;
     }
 
-    const totalRatioDenominator = openCount + verifiedCount;
+    const totalRatioDenominator = openCount + verifiedCount + rejectedCount;
     const cleanSharePct =
       totalRatioDenominator > 0
         ? Math.round((verifiedCount / totalRatioDenominator) * 100)
@@ -500,7 +500,7 @@ export function computeContractorBilling(fleet, reports) {
   return fleet.map((truck) => {
     const gpsRatioPct =
       truck.targetPings > 0
-        ? (truck.gpsVerifiedPings / truck.targetPings) * 100
+        ? Math.round((truck.gpsVerifiedPings / truck.targetPings) * 100)
         : 0;
     const missedPenalty = (truck.missedStreets?.length || 0) * 12;
     const statusPenalty =
@@ -510,16 +510,23 @@ export function computeContractorBilling(fleet, reports) {
           ? 8
           : 0;
 
+    const wardReports = reports.filter((r) => r.ward === truck.ward);
+    const verifiedProofs = wardReports.filter(
+      (r) => r.status === 'VERIFIED_CLEAN',
+    ).length;
+    const rejectedMixed = wardReports.filter(
+      (r) => r.status === 'REJECTED_MIXED',
+    ).length;
+    const openCount = wardReports.filter((r) => r.status === 'OPEN').length;
+
+    // Factor verified Clean Proofs & closure backlog cleanly without hidden 0.98 tax
+    const cleanClosureDelta =
+      openCount > 0 && verifiedProofs === 0 ? -4 : Math.min(4, verifiedProofs);
+
     const rawEligibility =
-      missedPenalty === 0 && statusPenalty === 0
-        ? Math.round(gpsRatioPct * 0.98)
-        : Math.round(gpsRatioPct) - missedPenalty - statusPenalty;
+      gpsRatioPct - missedPenalty - statusPenalty + cleanClosureDelta;
 
     const payoutEligibilityPct = Math.max(0, Math.min(100, rawEligibility));
-    const verifiedProofs = reports.filter(
-      (r) => r.ward === truck.ward && r.status === 'VERIFIED_CLEAN',
-    ).length;
-
     const approved = payoutEligibilityPct >= 85 && missedPenalty === 0;
 
     return {
@@ -531,6 +538,7 @@ export function computeContractorBilling(fleet, reports) {
       targetMilestones: truck.targetPings,
       missedStreets: truck.missedStreets || [],
       verifiedProofs,
+      rejectedMixed,
       payoutEligibilityPct,
       approved,
       statusLabel: approved

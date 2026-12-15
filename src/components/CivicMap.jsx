@@ -35,6 +35,7 @@ import {
   formatIstTime,
   formatResolutionDuration,
 } from '../utils/spatial';
+import { tr } from '../utils/i18n';
 
 // Fix Leaflet default marker icon asset resolution in Vite production/dev builds
 delete L.Icon.Default.prototype._getIconUrl;
@@ -284,16 +285,30 @@ export default function CivicMap() {
     mapBounds,
     liveStreamEnabled,
     mobileView,
+    setMobileView,
     setMapViewportBounds,
     baseMapStyle,
     setBaseMapStyle,
     showSatLabels,
     setShowSatLabels,
     openCouncillorMailer,
+    langMode,
   } = useCivic();
 
   const [showWardFilters, setShowWardFilters] = useState(false);
   const [showLayersMenu, setShowLayersMenu] = useState(false);
+
+  useEffect(() => {
+    if (!showLayersMenu && !showWardFilters) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setShowLayersMenu(false);
+        setShowWardFilters(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showLayersMenu, showWardFilters]);
 
   const activeMapStyle = useMemo(
     () =>
@@ -389,6 +404,9 @@ export default function CivicMap() {
           onCitizenMapClick={(pin) => {
             setCitizenDraftPin(pin);
             setIsReportDrawerOpen(true);
+            if (window.innerWidth < 1024) {
+              setMobileView('PANEL');
+            }
           }}
         />
 
@@ -436,7 +454,11 @@ export default function CivicMap() {
                       setSelectedEntity({ type: 'roadCut', id: corridor.id }),
                   }}
                 >
-                  <Popup className="civic-popup">
+                  <Popup
+                  className="civic-popup"
+                  autoPanPaddingTopLeft={[16, 110]}
+                  autoPanPaddingBottomRight={[16, 140]}
+                >
                     <div className="p-3 text-xs text-[#0A0A0A]">
                       <div className="mb-1 flex items-center justify-between gap-2">
                         <span
@@ -511,7 +533,11 @@ export default function CivicMap() {
                     setSelectedEntity({ type: 'cluster', id: cluster.id }),
                 }}
               >
-                <Popup className="civic-popup">
+                <Popup
+                  className="civic-popup"
+                  autoPanPaddingTopLeft={[16, 110]}
+                  autoPanPaddingBottomRight={[16, 140]}
+                >
                   <div className="p-3 text-xs text-[#0A0A0A]">
                     <div className="mb-1 flex items-center justify-between gap-2">
                       <span
@@ -585,7 +611,11 @@ export default function CivicMap() {
                       }}
                     >
                       {isVisited && (
-                        <Popup className="civic-popup">
+                        <Popup
+                  className="civic-popup"
+                  autoPanPaddingTopLeft={[16, 110]}
+                  autoPanPaddingBottomRight={[16, 140]}
+                >
                           <div className="p-2.5 text-[11px] text-[#0A0A0A]">
                             <div className="font-mono-data font-semibold text-[#059669]">
                               DAILY PICKUP MILESTONE
@@ -611,7 +641,11 @@ export default function CivicMap() {
                       setSelectedEntity({ type: 'truck', id: truck.id }),
                   }}
                 >
-                  <Popup className="civic-popup">
+                  <Popup
+                  className="civic-popup"
+                  autoPanPaddingTopLeft={[16, 110]}
+                  autoPanPaddingBottomRight={[16, 140]}
+                >
                     <div className="p-3 text-xs text-[#0A0A0A]">
                       <div className="mb-1 flex items-center justify-between gap-2">
                         <span className="font-mono-data font-semibold text-[#0A0A0A]">
@@ -690,7 +724,11 @@ export default function CivicMap() {
                     setSelectedEntity({ type: 'report', id: report.id }),
                 }}
               >
-                <Popup className="civic-popup">
+                <Popup
+                  className="civic-popup"
+                  autoPanPaddingTopLeft={[16, 110]}
+                  autoPanPaddingBottomRight={[16, 140]}
+                >
                   <div className="p-3 text-xs text-[#0A0A0A]">
                     <div className="mb-1 flex items-center justify-between gap-2">
                       <span className="font-mono-data text-[11px] font-semibold text-[#0A0A0A]">
@@ -793,10 +831,12 @@ export default function CivicMap() {
                               type="button"
                               onClick={() => {
                                 setActiveRole('AUDIT');
+                                setSelectedWard('ALL');
                                 setSelectedEntity({
                                   type: 'report',
                                   id: report.id,
                                 });
+                                setMobileView('PANEL');
                               }}
                               className="font-semibold text-[#0052CC] underline hover:text-[#0A0A0A]"
                             >
@@ -837,7 +877,11 @@ export default function CivicMap() {
                 position={[stop.lat, stop.lng]}
                 icon={createRouteStopDivIcon(stop)}
               >
-                <Popup className="civic-popup">
+                <Popup
+                  className="civic-popup"
+                  autoPanPaddingTopLeft={[16, 110]}
+                  autoPanPaddingBottomRight={[16, 140]}
+                >
                   <div className="p-3 text-xs text-[#0A0A0A]">
                     <div className="font-mono-data text-[10px] font-semibold text-[#0052CC]">
                       STOP #{stop.order} · {optimizedRoute.truckId}
@@ -861,7 +905,11 @@ export default function CivicMap() {
             position={[citizenDraftPin.lat, citizenDraftPin.lng]}
             icon={createDraftPinIcon()}
           >
-            <Popup className="civic-popup">
+            <Popup
+                  className="civic-popup"
+                  autoPanPaddingTopLeft={[16, 110]}
+                  autoPanPaddingBottomRight={[16, 140]}
+                >
               <div className="p-3 text-xs text-[#0A0A0A]">
                 <div className="font-mono-data text-[10px] font-semibold text-[#059669]">
                   DRAFT CITIZEN PIN
@@ -874,7 +922,11 @@ export default function CivicMap() {
                   Source:{' '}
                   {citizenDraftPin.source === 'MAP_CLICK'
                     ? 'Map Click'
-                    : 'Street Pin'}
+                    : citizenDraftPin.source === 'LIVE_CAMERA'
+                      ? 'Live Camera GPS'
+                      : citizenDraftPin.source === 'MAP_LOCKED'
+                        ? 'Map-Locked GPS'
+                        : 'Street Pin'}
                 </div>
               </div>
             </Popup>
@@ -885,19 +937,19 @@ export default function CivicMap() {
 
       {/* Citizen Map Click Cue below floating map pills */}
       {activeRole === 'CITIZEN' && (
-        <div className="pointer-events-none absolute top-[62px] left-[424px] z-20 hidden items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-[11px] font-medium text-[#202124] shadow-[0_1px_3px_rgba(60,64,67,0.3)] lg:inline-flex">
+        <div className="pointer-events-none absolute top-[106px] left-[424px] z-20 hidden items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-[11px] font-medium text-[#202124] shadow-[0_1px_3px_rgba(60,64,67,0.3)] lg:inline-flex 2xl:top-[62px]">
           <MapPin className="h-3.5 w-3.5 text-[#188038]" aria-hidden="true" />
           <span>
             {citizenDraftPin
               ? `Pinned ${citizenDraftPin.lat.toFixed(4)}, ${citizenDraftPin.lng.toFixed(4)}`
-              : 'Click map to drop report pin'}
+              : tr('map_clickCue', langMode)}
           </span>
         </div>
       )}
 
       {/* Google Maps-Style Bottom-Left Layers Thumbnail + Civic Layer Pills */}
       <div
-        className={`pointer-events-auto fixed bottom-6 left-3 z-20 max-w-[calc(100vw-68px)] flex-col gap-2 sm:bottom-4 sm:left-4 lg:left-[424px] lg:flex lg:max-w-[calc(100vw-490px)] ${
+        className={`pointer-events-auto fixed bottom-10 left-3 z-20 max-w-[calc(100vw-68px)] flex-col gap-2 sm:bottom-6 sm:left-4 lg:bottom-4 lg:left-[424px] lg:flex lg:max-w-[calc(100vw-490px)] ${
           mobileView === 'PANEL' ? 'hidden' : 'flex'
         }`}
       >
@@ -910,7 +962,7 @@ export default function CivicMap() {
           >
             <div className="mb-2.5 flex items-center justify-between">
               <span className="text-xs font-medium text-[#202124]">
-                Map type
+                {tr('map_type', langMode)}
               </span>
               <button
                 type="button"
@@ -925,6 +977,12 @@ export default function CivicMap() {
             <div className="grid grid-cols-3 gap-2">
               {MAP_STYLE_OPTIONS.map((opt) => {
                 const active = baseMapStyle === opt.id;
+                const styleLabel =
+                  opt.id === 'DEFAULT'
+                    ? tr('map_default', langMode)
+                    : opt.id === 'SATELLITE'
+                      ? tr('map_satellite', langMode)
+                      : tr('map_streets', langMode);
                 return (
                   <button
                     key={opt.id}
@@ -952,7 +1010,7 @@ export default function CivicMap() {
                         active ? 'text-[#1A73E8]' : 'text-[#3C4043]'
                       }`}
                     >
-                      {opt.label}
+                      {styleLabel}
                     </span>
                   </button>
                 );
@@ -967,20 +1025,20 @@ export default function CivicMap() {
                   onChange={(e) => setShowSatLabels(e.target.checked)}
                   className="h-4 w-4 rounded border-[#DADCE0] accent-[#1A73E8]"
                 />
-                <span>Show street &amp; ward labels</span>
+                <span>{tr('map_satLabels', langMode)}</span>
               </label>
             )}
 
             <div className="mt-2.5 border-t border-[#E8EAED] pt-2.5">
               <div className="mb-1.5 text-[11px] font-medium text-[#70757A]">
-                Civic Overlays
+                {tr('map_overlays', langMode)}
               </div>
               <div className="grid grid-cols-2 gap-1.5 text-[11px]">
                 {[
-                  { key: 'reports', label: 'Reports', color: '#D93025' },
-                  { key: 'fleet', label: 'Live Trucks', color: '#188038' },
-                  { key: 'clusters', label: 'Smart Bins', color: '#F9AB00' },
-                  { key: 'roadCuts', label: 'Road Cuts', color: '#D93025' },
+                  { key: 'reports', label: tr('map_reports', langMode), color: '#D93025' },
+                  { key: 'fleet', label: tr('map_trucks', langMode), color: '#188038' },
+                  { key: 'clusters', label: tr('map_bins', langMode), color: '#92400E' },
+                  { key: 'roadCuts', label: tr('map_roadCuts', langMode), color: '#D93025' },
                 ].map((ov) => {
                   const enabled = Boolean(mapLayers[ov.key]);
                   return (
@@ -1021,7 +1079,7 @@ export default function CivicMap() {
                   : 'text-[#3C4043] hover:bg-[#F1F3F4]'
               }`}
             >
-              All Bengaluru
+              {tr('map_allBengaluru', langMode)}
             </button>
             {wards.map((ward) => (
               <button
@@ -1059,9 +1117,9 @@ export default function CivicMap() {
               className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
             />
             <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-gradient-to-t from-black/80 via-black/45 to-transparent px-1 pt-4 pb-1.5 text-white">
-              <Layers className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="text-[11px] font-medium tracking-tight drop-shadow">
-                Layers
+              <Layers className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span className="truncate text-[10px] font-medium leading-tight tracking-tight drop-shadow">
+                {tr('map_layers', langMode)}
               </span>
             </div>
           </button>
@@ -1072,28 +1130,28 @@ export default function CivicMap() {
               onClick={() => toggleMapLayer('reports')}
               icon={MapPin}
               accent="#D93025"
-              label="Reports"
+              label={tr('map_reports', langMode)}
             />
             <LayerPill
               active={mapLayers.fleet}
               onClick={() => toggleMapLayer('fleet')}
               icon={Truck}
               accent="#188038"
-              label="Live Trucks & Milestones"
+              label={tr('map_trucks', langMode)}
             />
             <LayerPill
               active={mapLayers.clusters}
               onClick={() => toggleMapLayer('clusters')}
               icon={Radar}
-              accent="#F9AB00"
-              label="Smart Bin Clusters"
+              accent="#92400E"
+              label={tr('map_bins', langMode)}
             />
             <LayerPill
               active={mapLayers.roadCuts}
               onClick={() => toggleMapLayer('roadCuts')}
               icon={Construction}
               accent="#D93025"
-              label="Road-Digging Corridors"
+              label={tr('map_roadCuts', langMode)}
             />
             <button
               type="button"
@@ -1105,7 +1163,7 @@ export default function CivicMap() {
               }`}
             >
               <span>
-                {selectedWard === 'ALL' ? 'Ward Filter' : selectedWard}
+                {selectedWard === 'ALL' ? tr('map_wardFilter', langMode) : selectedWard}
               </span>
             </button>
             {selectedEntity && (
@@ -1114,8 +1172,8 @@ export default function CivicMap() {
                 onClick={() => setSelectedEntity(null)}
                 className="inline-flex items-center gap-1 rounded-full border border-[#DADCE0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#202124] shadow-[0_1px_3px_rgba(60,64,67,0.28)] hover:bg-[#F8F9FA]"
               >
-                <AlertTriangle className="h-3 w-3 text-[#F9AB00]" />
-                Clear Pin
+                <AlertTriangle className="h-3 w-3 text-[#92400E]" />
+                {tr('map_clearPin', langMode)}
               </button>
             )}
           </div>

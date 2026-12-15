@@ -340,16 +340,23 @@ export default function CitizenPortal() {
       REPORT_CATEGORIES.find((c) => c.id === category) || REPORT_CATEGORIES[0];
 
     if (category === 'ILLEGAL_FEE') {
+      const parsedDemand = Number(extortionDemandInr);
+      if (!Number.isFinite(parsedDemand) || parsedDemand <= 0) {
+        setPhotoError('Enter demanded cash amount greater than ₹0.');
+        return;
+      }
       if (!extortionVoiceNote && !extortionReceiptPhoto) {
         setPhotoError(
           'Attach a 10-second voice note or receipt photo for sealed evidence verification.',
         );
         return;
       }
+      const resCap = activeWard?.statutoryMonthlyFeeInr || activePreset.residentialFeeInr;
+      const comCap = Math.max(resCap + 40, activePreset.commercialFeeInr);
       const tierLabel =
         extortionFeeTier === 'COMMERCIAL'
-          ? `Commercial Cap (₹${activePreset.commercialFeeInr}/mo)`
-          : `Residential Cap (₹${activePreset.residentialFeeInr}/mo)`;
+          ? `Commercial Cap (₹${comCap}/mo)`
+          : `Residential Cap (₹${resCap}/mo)`;
       const res = fileSealedExtortionPacket({
         ward: effectiveWardName,
         wardNumber: effectiveWardNumber,
@@ -357,7 +364,7 @@ export default function CitizenPortal() {
         lat: activeCoords.lat,
         lng: activeCoords.lng,
         feeTierSelected: tierLabel,
-        demandedAmountInr: Number(extortionDemandInr) || 250,
+        demandedAmountInr: parsedDemand,
         voiceNoteTranscript: extortionVoiceNote || null,
         voiceDurationSec: extortionVoiceNote ? 10 : 0,
         receiptPhotoUrl: extortionReceiptPhoto?.photoUrl || draftPhoto?.photoUrl,
@@ -478,6 +485,15 @@ export default function CitizenPortal() {
   };
 
   const handleReportExtortion = () => {
+    const parsedDemand = Number(extortionDemandInr);
+    if (!Number.isFinite(parsedDemand) || parsedDemand <= 0) {
+      setExtortionFeedback({
+        tone: 'crimson',
+        text: 'Enter demanded cash amount greater than ₹0.',
+      });
+      return;
+    }
+
     if (!extortionVoiceNote && !extortionReceiptPhoto) {
       setExtortionFeedback({
         tone: 'crimson',
@@ -486,10 +502,12 @@ export default function CitizenPortal() {
       return;
     }
 
+    const resCap = activeWard?.statutoryMonthlyFeeInr || activePreset.residentialFeeInr;
+    const comCap = Math.max(resCap + 40, activePreset.commercialFeeInr);
     const tierLabel =
       extortionFeeTier === 'COMMERCIAL'
-        ? `Commercial Cap (₹${activePreset.commercialFeeInr}/mo)`
-        : `Residential Cap (₹${activePreset.residentialFeeInr}/mo)`;
+        ? `Commercial Cap (₹${comCap}/mo)`
+        : `Residential Cap (₹${resCap}/mo)`;
 
     const result = fileSealedExtortionPacket({
       ward: activePreset.ward,
@@ -498,7 +516,7 @@ export default function CitizenPortal() {
       lat: activePreset.lat,
       lng: activePreset.lng,
       feeTierSelected: tierLabel,
-      demandedAmountInr: Number(extortionDemandInr) || 250,
+      demandedAmountInr: parsedDemand,
       voiceNoteTranscript: extortionVoiceNote || null,
       voiceDurationSec: extortionVoiceNote ? 10 : 0,
       receiptPhotoUrl: extortionReceiptPhoto?.photoUrl,
@@ -541,6 +559,10 @@ export default function CitizenPortal() {
     } else {
       setLastFiledReport(targetReport);
       setShowSharePreview(true);
+      setSubmitBanner({
+        tone: 'amber',
+        text: 'Clipboard access blocked — opened copyable WhatsApp text preview below.',
+      });
     }
   };
 
@@ -550,6 +572,15 @@ export default function CitizenPortal() {
     const dryKg = Math.max(0, Number(bwgDry) || 0);
     const sanitaryKg = Math.max(0, Number(bwgSanitary) || 0);
     const specialKg = Math.max(0, Number(bwgSpecial) || 0);
+    const totalKg = wetKg + dryKg + sanitaryKg + specialKg;
+
+    if (!Number.isFinite(totalKg) || totalKg <= 0) {
+      setBwgConfirmation({
+        tone: 'crimson',
+        text: 'Enter > 0 kg in at least one waste stream before logging.',
+      });
+      return;
+    }
 
     const created = addBwgLog({
       complexName: bwgComplex.trim() || 'Apartment Complex BWG',
@@ -561,9 +592,10 @@ export default function CitizenPortal() {
       status: 'COMPLIANT_4_STREAM',
     });
 
-    setBwgConfirmation(
-      `Logged ${created.id} (${wetKg + dryKg + sanitaryKg + specialKg} kg across 4 streams).`,
-    );
+    setBwgConfirmation({
+      tone: 'emerald',
+      text: `Logged ${created.id} (${totalKg} kg across 4 streams).`,
+    });
   };
 
   const openWardReports = useMemo(() => {
@@ -610,8 +642,8 @@ export default function CitizenPortal() {
   }, [activePreset, todayCheckIn]);
 
   return (
-    <div className="-mx-4 -my-3 flex min-h-[calc(100%+1.5rem)] flex-col justify-between bg-white">
-      <div className="divide-y divide-[#E8EAED] px-4 py-3">
+    <div className="-mx-4 flex min-h-full flex-col justify-between bg-white">
+      <div className="divide-y divide-[#E8EAED] px-4 pt-3 pb-4">
         {/* Header + Street Selector + Google Pill Tabs */}
         <div className="space-y-2.5 pb-3">
           <div className="flex items-start justify-between gap-2">
@@ -630,7 +662,7 @@ export default function CitizenPortal() {
                 className={`font-mono-data rounded-full px-2.5 py-0.5 text-[10px] font-semibold transition-colors ${
                   effectiveOnline
                     ? 'bg-[#F1F3F4] text-[#5F6368] hover:bg-[#E8EAED]'
-                    : 'bg-[#FEF7E0] text-[#B06000]'
+                    : 'bg-amber-50 text-[#92400E]'
                 }`}
               >
                 {effectiveOnline ? tr('nav_online', langMode) : tr('nav_offline', langMode)}
@@ -642,9 +674,9 @@ export default function CitizenPortal() {
           </div>
 
           {(!effectiveOnline || offlineQueue.length > 0) && (
-            <div className="rounded-xl border border-amber-200 bg-[#FEF7E0]/80 p-2.5 text-xs">
+            <div className="rounded-xl border border-amber-200 bg-amber-50/90 p-2.5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 font-semibold text-[#B06000]">
+                <div className="flex items-center gap-1.5 font-semibold text-[#92400E]">
                   <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>
                     {!effectiveOnline
@@ -662,7 +694,7 @@ export default function CitizenPortal() {
                     Sync Now
                   </button>
                 ) : (
-                  <span className="font-mono-data rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-[#B06000]">
+                  <span className="font-mono-data rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-[#92400E]">
                     Queued Offline — Will Auto-Sync ({offlineQueue.length})
                   </span>
                 )}
@@ -677,7 +709,7 @@ export default function CitizenPortal() {
                       <span className="truncate font-medium text-[#202124]">
                         #{q.id} · {q.streetName}
                       </span>
-                      <span className="font-mono-data shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold text-[#B06000]">
+                      <span className="font-mono-data shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold text-[#92400E]">
                         Queued Offline — Will Auto-Sync
                       </span>
                     </div>
@@ -711,7 +743,7 @@ export default function CitizenPortal() {
           {/* Your Ward Councillor Contact Card + 1-Click Mailer */}
           {activeWard && (
             <div className="rounded-xl border border-[#E8EAED] bg-[#F8F9FA] p-2.5 text-xs">
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                   <div className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-[#1967D2]">
                     <UserCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -743,9 +775,9 @@ export default function CitizenPortal() {
                       categoryLabel: 'Ward Sanitation & Civic Oversight',
                     })
                   }
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#1A73E8] px-3 py-1.5 text-[11px] font-medium text-white shadow-2xs hover:bg-[#1557B0]"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-full bg-[#1A73E8] px-3 py-2 text-[11px] font-medium text-white shadow-2xs hover:bg-[#1557B0] sm:min-h-[36px] sm:w-auto sm:shrink-0 sm:py-1.5"
                 >
-                  <Mail className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>{tr('citizen_mailAreaCouncillor', langMode)}</span>
                 </button>
               </div>
@@ -788,14 +820,14 @@ export default function CitizenPortal() {
                 {submitBanner && (
                   <div
                     className={`flex flex-wrap items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-medium ${
-                      submitBanner.queuedOffline
-                        ? 'border border-amber-200 bg-[#FEF7E0] text-[#B06000]'
+                      submitBanner.tone === 'amber' || submitBanner.queuedOffline
+                        ? 'border border-amber-200 bg-amber-50 text-[#92400E]'
                         : 'border border-[#CEEAD6] bg-[#E6F4EA] text-[#188038]'
                     }`}
                   >
                     <span>{submitBanner.text}</span>
                     {submitBanner.queuedOffline && (
-                      <span className="font-mono-data rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-[#B06000]">
+                      <span className="font-mono-data rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-[#92400E]">
                         Queued Offline — Will Auto-Sync
                       </span>
                     )}
@@ -806,7 +838,7 @@ export default function CitizenPortal() {
                   <div className="space-y-2 rounded-xl border border-emerald-200 bg-[#F8F9FA] p-2.5 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-medium text-[#202124]">
-                        Evidence Card · #{lastFiledReport.id}
+                        {tr('citizen_evidenceCard', langMode)} · #{lastFiledReport.id}
                       </span>
                       <div className="flex items-center gap-1.5">
                         <a
@@ -815,17 +847,17 @@ export default function CitizenPortal() {
                           })}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 sm:min-h-[34px]"
                         >
                           <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Share on WhatsApp</span>
+                          <span>{tr('citizen_shareWa', langMode)}</span>
                         </a>
                         <button
                           type="button"
                           onClick={() => handleCopyWhatsAppText(lastFiledReport)}
                           aria-label="Copy WhatsApp Text"
                           title="Copy WhatsApp Text"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-black/15 bg-white text-[#202124] hover:bg-[#F5F5F3]"
+                          className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-black/15 bg-white text-[#202124] hover:bg-[#F5F5F3] sm:h-8 sm:w-8"
                         >
                           {copiedWhatsAppId === lastFiledReport.id ? (
                             <Check className="h-3.5 w-3.5 text-[#059669]" />
@@ -845,7 +877,9 @@ export default function CitizenPortal() {
                       onClick={() => setShowSharePreview((prev) => !prev)}
                       className="text-[11px] font-medium text-[#1967D2] hover:underline"
                     >
-                      {showSharePreview ? 'Hide WhatsApp Message Preview' : 'Preview Bilingual WhatsApp Message'}
+                      {showSharePreview
+                        ? tr('citizen_hideWa', langMode)
+                        : tr('citizen_previewWa', langMode)}
                     </button>
                     {showSharePreview && (
                       <pre className="font-mono-data max-h-32 overflow-y-auto rounded-lg border border-[#E8EAED] bg-white p-2 whitespace-pre-wrap text-[10px] text-[#202124]">
@@ -876,9 +910,11 @@ export default function CitizenPortal() {
                   </div>
                   <div className="font-mono-data mt-0.5 text-[11px] text-[#70757A]">
                     {assignedTruck?.id} ·{' '}
-                    {liveStreamEnabled
-                      ? `Live Waypoint #${(assignedTruck?.currentIndex ?? 0) + 1} (${formatIstTime(assignedTruck?.lastPingAt)} IST)`
-                      : activePreset.etaLabel}
+                    {policySimulations?.tokyoPrecision
+                      ? 'GPS-locked 15-min window · On-time telemetry verified'
+                      : liveStreamEnabled
+                        ? `Live Waypoint #${(assignedTruck?.currentIndex ?? 0) + 1} (${formatIstTime(assignedTruck?.lastPingAt)} IST)`
+                        : activePreset.etaLabel}
                   </div>
                 </div>
                 <span
@@ -886,7 +922,7 @@ export default function CitizenPortal() {
                     assignedTruck?.status === 'ON_SCHEDULE'
                       ? 'bg-[#E6F4EA] text-[#188038]'
                       : assignedTruck?.status === 'DELAYED_BY_35M'
-                        ? 'bg-[#FEF7E0] text-[#B06000]'
+                        ? 'bg-amber-50 text-[#92400E]'
                         : 'bg-[#FCE8E6] text-[#C5221F]'
                   }`}
                 >
@@ -1088,7 +1124,7 @@ export default function CitizenPortal() {
                                   className={`font-mono-data inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                                     (report.upvotes || 1) >= 2
                                       ? 'bg-[#E6F4EA] text-[#188038]'
-                                      : 'bg-[#FEF7E0] text-[#B06000]'
+                                      : 'bg-amber-50 text-[#92400E]'
                                   }`}
                                 >
                                   <Lock className="h-2.5 w-2.5" aria-hidden="true" />
@@ -1126,7 +1162,7 @@ export default function CitizenPortal() {
                                 toastMessage: `Corroborated #${report.id} (+1 priority)`,
                               })
                             }
-                            className="inline-flex items-center gap-1 rounded-full bg-[#C2E7FF]/70 px-2.5 py-1.5 text-xs font-medium text-[#001D35] hover:bg-[#C2E7FF]"
+                            className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#C2E7FF]/70 px-3 py-1.5 text-xs font-medium text-[#001D35] hover:bg-[#C2E7FF] sm:min-h-[32px] sm:px-2.5"
                           >
                             <ThumbsUp className="h-3 w-3" aria-hidden="true" />
                             <span>+1 ({report.upvotes})</span>
@@ -1142,7 +1178,7 @@ export default function CitizenPortal() {
                               focusMap([report.lat, report.lng], 16);
                               setMobileView('MAP');
                             }}
-                            className="inline-flex items-center gap-1 rounded-full bg-[#C2E7FF]/70 px-2.5 py-1.5 text-xs font-medium text-[#001D35] hover:bg-[#C2E7FF]"
+                            className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#C2E7FF]/70 px-3 py-1.5 text-xs font-medium text-[#001D35] hover:bg-[#C2E7FF] sm:min-h-[32px] sm:px-2.5"
                           >
                             <MapPin className="h-3 w-3" aria-hidden="true" />
                             <span>{tr('citizen_pin', langMode)}</span>
@@ -1157,7 +1193,7 @@ export default function CitizenPortal() {
                             onClick={() =>
                               openCouncillorMailer({ reportId: report.id })
                             }
-                            className="inline-flex items-center gap-1 rounded-full bg-[#E8F0FE] px-2.5 py-1.5 text-xs font-medium text-[#1967D2] hover:bg-[#D2E3FC]"
+                            className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#E8F0FE] px-3 py-1.5 text-xs font-medium text-[#1967D2] hover:bg-[#D2E3FC] sm:min-h-[32px] sm:px-2.5"
                           >
                             <Mail className="h-3 w-3" aria-hidden="true" />
                             <span>{tr('citizen_mailCouncillor', langMode)}</span>
@@ -1169,7 +1205,7 @@ export default function CitizenPortal() {
                             })}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50/80 px-2.5 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
+                            className="inline-flex min-h-[44px] items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50/80 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100 sm:min-h-[32px] sm:px-2.5"
                           >
                             <MessageCircle className="h-3 w-3" aria-hidden="true" />
                             <span>{tr('citizen_shareWa', langMode)}</span>
@@ -1180,7 +1216,7 @@ export default function CitizenPortal() {
                             onClick={() => handleCopyWhatsAppText(report)}
                             aria-label={`Copy WhatsApp Text for ${report.id}`}
                             title="Copy WhatsApp Text"
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-black/15 bg-white text-[#3C4043] hover:bg-[#F5F5F3]"
+                            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-black/15 bg-white text-[#3C4043] hover:bg-[#F5F5F3] sm:h-8 sm:w-8"
                           >
                             {copiedWhatsAppId === report.id ? (
                               <Check className="h-3 w-3 text-[#059669]" />
@@ -1197,7 +1233,7 @@ export default function CitizenPortal() {
                                 openedAtMs: Date.now(),
                               })
                             }
-                            className="inline-flex items-center gap-1 rounded-full bg-[#FCE8E6] px-2.5 py-1.5 text-xs font-medium text-[#C5221F] hover:bg-[#F9D0CC]"
+                            className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#FCE8E6] px-3 py-1.5 text-xs font-medium text-[#C5221F] hover:bg-[#F9D0CC] sm:min-h-[32px] sm:px-2.5"
                           >
                             <Flame className="h-3 w-3" aria-hidden="true" />
                             <span>{tr('citizen_roast', langMode)}</span>
@@ -1217,7 +1253,7 @@ export default function CitizenPortal() {
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 font-medium text-[#202124]">
                   <ReceiptIndianRupee
-                    className="h-4 w-4 text-[#F9AB00]"
+                    className="h-4 w-4 text-[#92400E]"
                     aria-hidden="true"
                   />
                   {tr('fee_title', langMode)}
@@ -1233,7 +1269,7 @@ export default function CitizenPortal() {
                     {tr('fee_resCap', langMode)}
                   </div>
                   <div className="font-mono-data mt-0.5 text-sm font-semibold text-[#188038]">
-                    ₹{activePreset.residentialFeeInr}/mo
+                    ₹{activeWard?.statutoryMonthlyFeeInr || activePreset.residentialFeeInr}/mo
                   </div>
                 </div>
                 <div className="rounded-xl border border-[#E8EAED] bg-[#F8F9FA] p-2.5">
@@ -1241,7 +1277,7 @@ export default function CitizenPortal() {
                     {tr('fee_comCap', langMode)}
                   </div>
                   <div className="font-mono-data mt-0.5 text-sm font-semibold text-[#202124]">
-                    ₹{activePreset.commercialFeeInr}/mo
+                    ₹{Math.max((activeWard?.statutoryMonthlyFeeInr || activePreset.residentialFeeInr) + 40, activePreset.commercialFeeInr)}/mo
                   </div>
                 </div>
               </div>
@@ -1254,8 +1290,8 @@ export default function CitizenPortal() {
                 . Unreceipted extra cash demands are illegal.
               </div>
 
-              <div className="rounded-xl border border-amber-200 bg-[#FEF7E0]/75 p-2.5 text-[11px] text-[#7A4100]">
-                <div className="flex items-center gap-1.5 font-semibold text-[#B06000]">
+              <div className="rounded-xl border border-amber-200 bg-amber-50/90 p-2.5 text-[11px] text-[#78350F]">
+                <div className="flex items-center gap-1.5 font-semibold text-[#92400E]">
                   <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>{tr('fee_sealedBanner', langMode)}</span>
                 </div>
@@ -1278,7 +1314,7 @@ export default function CitizenPortal() {
                         : 'border-[#DADCE0] bg-white text-[#3C4043]'
                     }`}
                   >
-                    Residential · ₹{activePreset.residentialFeeInr}/mo
+                    Residential · ₹{activeWard?.statutoryMonthlyFeeInr || activePreset.residentialFeeInr}/mo
                   </button>
                   <button
                     type="button"
@@ -1290,7 +1326,7 @@ export default function CitizenPortal() {
                         : 'border-[#DADCE0] bg-white text-[#3C4043]'
                     }`}
                   >
-                    Commercial · ₹{activePreset.commercialFeeInr}/mo
+                    Commercial · ₹{Math.max((activeWard?.statutoryMonthlyFeeInr || activePreset.residentialFeeInr) + 40, activePreset.commercialFeeInr)}/mo
                   </button>
                 </div>
 
@@ -1476,7 +1512,7 @@ export default function CitizenPortal() {
                   <div>
                     <label
                       htmlFor="bwg-sanitary-kg"
-                      className="mb-1 block text-[10px] font-medium text-[#B06000]"
+                      className="mb-1 block text-[10px] font-medium text-[#92400E]"
                     >
                       Sanitary (kg)
                     </label>
@@ -1509,17 +1545,49 @@ export default function CitizenPortal() {
 
                 <button
                   type="submit"
-                  className="min-h-[42px] w-full rounded-full bg-[#1A73E8] px-4 py-2 text-xs font-medium text-white shadow-xs hover:bg-[#1557B0]"
+                  className="min-h-[44px] w-full rounded-full bg-[#1A73E8] px-4 py-2 text-xs font-medium text-white shadow-xs hover:bg-[#1557B0]"
                 >
                   {tr('bwg_submit', langMode)}
                 </button>
 
                 {bwgConfirmation && (
-                  <div className="rounded-xl bg-[#E6F4EA] px-3 py-2 text-xs font-medium text-[#137333]">
-                    {bwgConfirmation}
+                  <div
+                    className={`rounded-xl px-3 py-2 text-xs font-medium ${
+                      bwgConfirmation.tone === 'crimson'
+                        ? 'bg-[#FCE8E6] text-[#C5221F]'
+                        : 'bg-[#E6F4EA] text-[#137333]'
+                    }`}
+                  >
+                    {bwgConfirmation.text}
                   </div>
                 )}
               </form>
+
+              {bwgLogs.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  <div className="text-[11px] font-semibold text-[#5F6368]">
+                    {tr('bwg_recentLogs', langMode)}
+                  </div>
+                  {bwgLogs.slice(0, 3).map((entry) => (
+                    <div
+                      key={entry.id}
+                      className="flex flex-wrap items-center justify-between gap-1 rounded-xl border border-[#E8EAED] bg-[#F8F9FA] px-2.5 py-2 text-[11px]"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate font-medium text-[#202124]">
+                          {entry.complexName}
+                        </div>
+                        <div className="font-mono-data text-[10px] text-[#70757A]">
+                          {entry.ward} · W:{entry.wetKg}kg D:{entry.dryKg}kg S:{entry.sanitaryKg}kg Sp:{entry.specialKg}kg
+                        </div>
+                      </div>
+                      <span className="font-mono-data rounded-full bg-[#E6F4EA] px-2 py-0.5 text-[9px] font-semibold text-[#188038]">
+                        {entry.wetKg + entry.dryKg + entry.sanitaryKg + entry.specialKg} kg
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </section>
           </div>
         )}
@@ -1617,11 +1685,13 @@ export default function CitizenPortal() {
                       ? `QR LOCKED · ${lockedQrAsset?.binId}`
                       : activeCoords.source === 'LIVE_CAMERA'
                         ? 'LIVE CAM GPS'
-                        : activeCoords.source === 'MAP_CLICK'
-                          ? 'MAP CLICK'
-                          : activeCoords.source === 'NEARBY_TEST'
-                            ? '18M PROBE'
-                            : 'STREET PIN'}
+                        : activeCoords.source === 'MAP_LOCKED'
+                          ? 'MAP-LOCKED GPS'
+                          : activeCoords.source === 'MAP_CLICK'
+                            ? 'MAP CLICK'
+                            : activeCoords.source === 'NEARBY_TEST'
+                              ? '18M PROBE'
+                              : 'STREET PIN'}
                   </span>
                 </div>
                 {lockedQrAsset && (
@@ -1691,8 +1761,8 @@ export default function CitizenPortal() {
               </div>
 
               {category === 'ILLEGAL_FEE' && (
-                <div className="space-y-2 rounded-xl border border-amber-200 bg-[#FEF7E0]/80 p-2.5 text-[11px]">
-                  <div className="flex items-center gap-1.5 font-semibold text-[#B06000]">
+                <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/90 p-2.5 text-[11px]">
+                  <div className="flex items-center gap-1.5 font-semibold text-[#92400E]">
                     <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>
                       SEALED EVIDENCE PACKET (Opens after 2 independent ward signals)
@@ -1708,7 +1778,7 @@ export default function CitizenPortal() {
                           : 'border-[#DADCE0] bg-white text-[#3C4043]'
                       }`}
                     >
-                      Residential ₹{activePreset.residentialFeeInr}/mo
+                      Residential ₹{activeWard?.statutoryMonthlyFeeInr || activePreset.residentialFeeInr}/mo
                     </button>
                     <button
                       type="button"
@@ -1719,7 +1789,7 @@ export default function CitizenPortal() {
                           : 'border-[#DADCE0] bg-white text-[#3C4043]'
                       }`}
                     >
-                      Commercial ₹{activePreset.commercialFeeInr}/mo
+                      Commercial ₹{Math.max((activeWard?.statutoryMonthlyFeeInr || activePreset.residentialFeeInr) + 40, activePreset.commercialFeeInr)}/mo
                     </button>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -1916,7 +1986,7 @@ export default function CitizenPortal() {
                         (extortionVoiceNote || extortionReceiptPhoto)))
                       ? effectiveOnline
                         ? 'bg-[#1A73E8] text-white hover:bg-[#1557B0]'
-                        : 'bg-[#B06000] text-white hover:bg-amber-700'
+                        : 'bg-[#92400E] text-white hover:bg-amber-900'
                       : 'cursor-not-allowed bg-[#F1F3F4] text-[#70757A]'
                   }`}
                 >
@@ -1978,7 +2048,7 @@ export default function CitizenPortal() {
             setCitizenDraftPin({
               lat: captured.lat,
               lng: captured.lng,
-              source: 'LIVE_CAMERA',
+              source: captured.gpsMode === 'LIVE_GPS' ? 'LIVE_CAMERA' : 'MAP_LOCKED',
             });
           }
         }}

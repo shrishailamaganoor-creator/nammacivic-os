@@ -414,7 +414,7 @@ export function computeMunicipalAnalytics({
         tag: 'UTILITY CUT FREEZE',
         tone: 'crimson',
         targetRole: 'COMMAND',
-        actionText: `Enforce 6-month BWSSB/BBMP road-cut freeze on ${rc.corridorName}`,
+        actionText: `Hold surfacing permit on ${rc.corridorName} (6-month utility ducting window)`,
         metricText: `${rc.digCount}x digs in ${rc.windowMonths}m · ₹${(rc.estimatedWasteInr / 100000).toFixed(1)}L wasted`,
       });
     }
@@ -432,7 +432,7 @@ export function computeMunicipalAnalytics({
       tag: 'SOURCE SEGREGATION',
       tone: 'amber',
       targetRole: 'COMMAND',
-      actionText: `Enforce Seoul-style RFID wet-waste audit at ${mixedBwg.map((m) => m.complexName).join(', ') || 'mixed commercial strips'}`,
+      actionText: `Audit Seoul-style RFID wet-waste logs at ${mixedBwg.map((m) => m.complexName).join(', ') || 'mixed commercial strips'}`,
       metricText: `${mixedBwg.length} BWG penalty · ${rejectedMixedCount} rejected street loads`,
     });
   }
@@ -441,7 +441,7 @@ export function computeMunicipalAnalytics({
     .sort((a, b) => b.severity - a.severity)
     .slice(0, 3);
 
-  // 7. GLOBAL BENCHMARK MATCHER ("SOLVED ELSEWHERE" ENGINE)
+  // 7. 3 CITED PLAYBOOKS FOR HUMAN OFFICER APPROVAL ("Evidence, Not Enforcement")
   const mixedLoadLogs = bwgLogs.filter(
     (l) => l.status === 'MIXED_LOAD_PENALTY' || l.status === 'SPOT_CHECK_PENDING',
   );
@@ -452,19 +452,40 @@ export function computeMunicipalAnalytics({
   const delayedFleet = fleet.filter(
     (t) => t.status !== 'ON_SCHEDULE' || (t.missedStreets?.length || 0) > 0,
   );
-  const openCdDebris = reports.filter(
-    (r) => r.status === 'OPEN' && r.category === 'CD_DEBRIS',
-  );
 
   const globalMatches = [
     {
+      id: 'MATCH-INDORE-ROUTE',
+      policyKey: 'tokyoPrecision',
+      problemTitle: 'Unpredictable 6–8 AM Auto-Tipper Windows & Skipped Outer Wards',
+      detectedStatus:
+        delayedFleet.length > 0
+          ? policySimulations.tokyoPrecision
+            ? 'SIMULATING INDORE MODEL'
+            : 'EVIDENCE LOGGED'
+          : 'ON SCHEDULE',
+      isSolved: delayedFleet.length === 0 || Boolean(policySimulations.tokyoPrecision),
+      evidenceSummary: `${delayedFleet.length}/${fleet.length} tippers delayed/breakdown · Skipped: ${delayedFleet.flatMap((t) => t.missedStreets).join(', ') || 'None'}`,
+      benchmarkCity: 'Indore / Surat, India',
+      benchmarkModel:
+        'Fixed-Window GPS Route Telemetry & Escrow-Verified Tipper Attendance',
+      sopSteps: [
+        'Publish predictable 15-minute street arrival windows synced to live GPS waypoints.',
+        'Log missed-route proof automatically as citizen Penalty Shield exemption evidence.',
+        'Tie contractor escrow clearance strictly to verified GPS milestones & Clean Proofs.',
+      ],
+      expectedOutcome: 'Raises outer-ward pickup reliability above 95% within 30 days',
+      memoAudience: 'BSWML Chief Operating Officer (Primary Collection & GPS Telemetry)',
+    },
+    {
       id: 'MATCH-SEOUL-PAYT',
+      policyKey: 'seoulRfid',
       problemTitle: 'Chronic Apartment/Commercial Wet-Waste Overflow & Mixed Dumping',
       detectedStatus:
         mixedLoadLogs.length > 0 || openGarbagePins.length > 0
           ? policySimulations.seoulRfid
             ? 'SIMULATING SEOUL MODEL'
-            : 'UNSOLVED ACTIVE'
+            : 'EVIDENCE LOGGED'
           : 'CONTAINED',
       isSolved:
         (mixedLoadLogs.length === 0 && openGarbagePins.length === 0) ||
@@ -473,73 +494,35 @@ export function computeMunicipalAnalytics({
       benchmarkCity: 'Seoul, South Korea',
       benchmarkModel: 'RFID Volume-Based Pay-As-You-Throw & Smart Weighing Bins',
       sopSteps: [
-        'Issue mandatory RFID resident/generator cards to all 100+ unit BWG apartments.',
-        'Bill bulk wet waste strictly by weighed kilograms (~30% organic reduction documented).',
-        'Lock secondary collection bins; reject mixed loads digitally via Worker Proof-of-Work.',
+        'Issue RFID weigh-in tags to all 100+ unit Bulk Waste Generator (BWG) apartments.',
+        'Document bulk wet waste strictly by weighed kilograms (~30% organic cut observed).',
+        'Protect crews with photo-locked mixed-waste dispute proof on unsegregated pickups.',
       ],
       expectedOutcome: '-30% mixed wet waste load & elimination of midnight curb dumping',
-      memoAudience: 'BSWML Joint Commissioner (SWM Processing & BWG Enforcement)',
+      memoAudience: 'BSWML Joint Commissioner (SWM Processing & BWG Compliance)',
     },
     {
       id: 'MATCH-SINGAPORE-DUCT',
-      problemTitle: 'Repeated BBMP / BWSSB / BESCOM Road Digging on Same Corridor',
+      policyKey: 'singaporeDuctBins',
+      problemTitle: 'Repeated BBMP / BWSSB / BESCOM Road Digging & Blackspot Bins',
       detectedStatus:
         unlockedCuts.length > 0
           ? policySimulations.singaporeDuctBins
-            ? 'SIMULATING DUCT CORRIDOR'
-            : 'UNSOLVED ACTIVE'
-          : 'MORATORIUM LOCKED',
+            ? 'SIMULATING SINGAPORE MODEL'
+            : 'EVIDENCE LOGGED'
+          : 'MORATORIUM ACTIVE',
       isSolved: unlockedCuts.length === 0 || Boolean(policySimulations.singaporeDuctBins),
       evidenceSummary: `${unlockedCuts.length} unlocked repeat-cut corridors (${roadCuts.map((r) => `${r.ward}: ${r.digCount}x`).join(', ')})`,
-      benchmarkCity: 'Singapore & Tokyo',
+      benchmarkCity: 'Singapore',
       benchmarkModel:
-        'Mandatory Common Utility Ducts + Centralized Road-Opening Coordination Portal',
+        'Underground Compactor Bins & Shared Utility-Duct Coordination Portal',
       sopSteps: [
-        'Freeze solo digging permits across BBMP, BWSSB, and BESCOM for 6 months post-resurfacing.',
-        'Install precast modular side-verge Common Utility Ducts prior to white-topping.',
-        'Require a unified multi-agency GIS excavation sign-off before any trench clearance.',
+        'Place 6-month surfacing moratorium pending human utility engineer duct clearance.',
+        'Install precast side-verge Common Utility Ducts prior to white-topping.',
+        'Deploy high-capacity 1,100L twin compactor bins on 150m recurring blackspot clusters.',
       ],
-      expectedOutcome: 'Stops ₹1.1 Cr+ annual repeat road cutting & traffic bottlenecking',
+      expectedOutcome: 'Prevents ₹1.1 Cr+ annual repeat road cutting & blackspot overflows',
       memoAudience: 'BBMP Chief Engineer (Projects) & BWSSB/BESCOM Coordination Cell',
-    },
-    {
-      id: 'MATCH-TAIPEI-GPS',
-      problemTitle: 'Unpredictable 6–8 AM Auto-Tipper Windows & Skipped Outer Wards',
-      detectedStatus:
-        delayedFleet.length > 0
-          ? policySimulations.tokyoPrecision
-            ? 'SIMULATING 15M PRECISION'
-            : 'UNSOLVED ACTIVE'
-          : 'ON SCHEDULE',
-      isSolved: delayedFleet.length === 0 || Boolean(policySimulations.tokyoPrecision),
-      evidenceSummary: `${delayedFleet.length}/${fleet.length} tippers delayed/breakdown · Skipped: ${delayedFleet.flatMap((t) => t.missedStreets).join(', ') || 'None'}`,
-      benchmarkCity: 'Taipei, Taiwan',
-      benchmarkModel:
-        'GPS-Tracked App-Notified Fixed-Window Collection & Ping-Locked Contractor Billing',
-      sopSteps: [
-        'Replace vague 2-hour windows with published 15-minute geofenced street slots.',
-        'Stream live ETA alerts to Citizen Portal and trigger Penalty Shield on missed waypoints.',
-        'Automatically withhold contractor escrow payouts when GPS pings drop below 85%.',
-      ],
-      expectedOutcome: 'Raises outer-ward pickup reliability above 95% within 30 days',
-      memoAudience: 'BSWML Chief Operating Officer (Primary Collection & GPS Telemetry)',
-    },
-    {
-      id: 'MATCH-COPENHAGEN-CD',
-      problemTitle: 'C&D Construction Debris Blocking Stormwater Drains & Flyover Ramps',
-      detectedStatus: openCdDebris.length > 0 ? 'UNSOLVED ACTIVE' : 'CLEARED',
-      isSolved: openCdDebris.length === 0,
-      evidenceSummary: `${openCdDebris.length} open C&D debris tickets (${openCdDebris.map((r) => r.streetName).slice(0, 2).join(', ') || 'All cleared'})`,
-      benchmarkCity: 'Copenhagen & Rotterdam',
-      benchmarkModel:
-        'Geofenced C&D Skip Permits & Pre-Paid Blue-Green Drain Buffer Protection',
-      sopSteps: [
-        'Require refundable digital C&D debris manifests before sanctioning building permits.',
-        'Deploy tipper edge-camera C&D detection along rajakaluve stormwater drain buffers.',
-        'Dispatch dedicated crane-skip haulers with mandatory geotagged After-photo clearance.',
-      ],
-      expectedOutcome: 'Prevents monsoon drain choking and illegal flyover-ramp rubble piles',
-      memoAudience: 'BBMP Stormwater Drain (SWD) Chief Engineer & Zonal Health Officers',
     },
   ];
 
@@ -718,9 +701,23 @@ export function buildExecutiveDossier(analytics) {
   ];
 
   const textBody = lines.join('\n');
+  // Keep mailto body safely under 1,800 chars (Windows/Outlook URI limit ~2,083 chars)
+  const conciseMailtoLines = [
+    'NAMMACIVIC OS — EXECUTIVE EVIDENCE SUMMARY (BENGALURU)',
+    `Seriousness Index: ${analytics.seriousness.cityScore}/100 (${analytics.seriousness.label}) | Collection: ${analytics.ledger.collectionRatePct}% | Verified: ${analytics.missions.verifiedCount}/${analytics.missions.totalCount}`,
+    '',
+    'Top Priorities for Officer Review:',
+    ...analytics.topPriorities.map((p, i) => `${i + 1}. ${p.actionText}`),
+    '',
+    '3 Cited Playbooks for Human Officer Approval:',
+    ...analytics.globalMatches.map((m) => `- ${m.benchmarkCity}: ${m.benchmarkModel}`),
+    '',
+    'Full itemized dossier attached/copied via NammaCivic OS "Copy / Download TXT".',
+  ];
+  const conciseMailBody = conciseMailtoLines.join('\n').slice(0, 1450);
   const mailtoHref = `mailto:${encodeURIComponent(toEmail)}?cc=${encodeURIComponent(
     ccEmail,
-  )}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(textBody)}`;
+  )}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(conciseMailBody)}`;
 
   const escapeHtml = (s) =>
     String(s)

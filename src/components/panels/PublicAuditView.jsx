@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Award,
   Check,
   CheckCircle2,
@@ -11,6 +12,7 @@ import {
   MessageCircle,
   MoveHorizontal,
   ReceiptIndianRupee,
+  RotateCcw,
   Search,
   ShieldAlert,
   SlidersHorizontal,
@@ -48,6 +50,8 @@ export default function PublicAuditView() {
     filterByMapBounds,
     mapViewportBounds,
     openCouncillorMailer,
+    confirmStillClean,
+    relapseReport,
     langMode,
   } = useCivic();
 
@@ -56,6 +60,7 @@ export default function PublicAuditView() {
   const [isDragging, setIsDragging] = useState(false);
   const [ledgerQuery, setLedgerQuery] = useState('');
   const [copiedWhatsAppId, setCopiedWhatsAppId] = useState(null);
+  const [relapseWindow, setRelapseWindow] = useState('30-Day');
   const compareBoxRef = useRef(null);
 
   const handleCopyWhatsAppText = async (item) => {
@@ -166,6 +171,7 @@ export default function PublicAuditView() {
 
   const handleSelectVerifiedCard = (item) => {
     setManualAuditId(item.id);
+    setSliderPos(50);
     setSelectedEntity({ type: 'report', id: item.id });
     focusMap([item.lat, item.lng], 16);
   };
@@ -299,10 +305,10 @@ export default function PublicAuditView() {
               </div>
             </div>
 
-            <span className="font-mono-data pointer-events-none absolute top-2 left-2 rounded-md border border-rose-200 bg-rose-50/95 px-1.5 py-0.5 text-[9px] font-semibold text-rose-800 shadow-xs">
+            <span className="font-mono-data pointer-events-none absolute bottom-2 left-2 rounded-md border border-rose-200 bg-rose-50/95 px-1.5 py-0.5 text-[9px] font-semibold text-rose-800 shadow-xs">
               BEFORE
             </span>
-            <span className="font-mono-data pointer-events-none absolute top-2 right-2 rounded-md border border-emerald-200 bg-emerald-50/95 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-800 shadow-xs">
+            <span className="font-mono-data pointer-events-none absolute right-2 bottom-2 rounded-md border border-emerald-200 bg-emerald-50/95 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-800 shadow-xs">
               AFTER
             </span>
           </div>
@@ -369,7 +375,7 @@ export default function PublicAuditView() {
               href={buildWhatsAppShareHref(activeAudit)}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/80 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100"
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/80 px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-100 sm:min-h-[34px]"
             >
               <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{tr('citizen_shareWa', langMode)}</span>
@@ -379,7 +385,7 @@ export default function PublicAuditView() {
               onClick={() => handleCopyWhatsAppText(activeAudit)}
               aria-label={`Copy WhatsApp Text for ${activeAudit.id}`}
               title="Copy WhatsApp Text"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-black/15 bg-white text-[#202124] hover:bg-[#F5F5F3]"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-black/15 bg-white text-[#202124] hover:bg-[#F5F5F3] sm:h-8 sm:w-8"
             >
               {copiedWhatsAppId === activeAudit.id ? (
                 <Check className="h-3.5 w-3.5 text-[#059669]" />
@@ -389,10 +395,75 @@ export default function PublicAuditView() {
             </button>
           </div>
 
+          {/* 7 / 30 / 90-Day Recurrence Relapse Check */}
+          <div className="space-y-2 rounded-xl border border-black/[0.06] bg-white p-2.5 text-[11px]">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <span className="font-semibold text-[#0A0A0A]">
+                {tr('audit_relapsePrompt', langMode)}
+              </span>
+              <div className="flex items-center gap-1">
+                {['7-Day', '30-Day', '90-Day'].map((win) => (
+                  <button
+                    key={win}
+                    type="button"
+                    onClick={() => setRelapseWindow(win)}
+                    aria-pressed={relapseWindow === win}
+                    className={`font-mono-data rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                      relapseWindow === win
+                        ? 'bg-[#0A0A0A] text-white'
+                        : 'bg-[#F5F5F3] text-[#52525B] hover:text-[#0A0A0A]'
+                    }`}
+                  >
+                    {win}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {((activeAudit.recurrenceCount || 0) >= 2 || activeAudit.chronicWatchlist) && (
+              <div className="flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[10px] font-semibold text-rose-800">
+                <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>
+                  Chronic Watchlist — Needs Permanent Bin ({activeAudit.recurrenceCount || 0} relapses)
+                </span>
+              </div>
+            )}
+
+            {activeAudit.lastRecurrenceCheck && (
+              <div className="font-mono-data text-[10px] font-medium text-[#059669]">
+                Last verified:{' '}
+                {activeAudit.lastRecurrenceCheck.windowLabel ||
+                  activeAudit.lastRecurrenceCheck.window}{' '}
+                {activeAudit.lastRecurrenceCheck.status === 'RELAPSED'
+                  ? 'Relapsed'
+                  : 'Still Clean ✓'}
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => confirmStillClean(activeAudit.id, relapseWindow)}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 sm:min-h-[34px]"
+              >
+                <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{tr('audit_stillClean', langMode)}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => relapseReport(activeAudit.id, relapseWindow)}
+                className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-100 sm:min-h-[34px]"
+              >
+                <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{tr('audit_relapsed', langMode)}</span>
+              </button>
+            </div>
+          </div>
+
           {/* Verified Clean Google Maps List Gallery with Right Thumbnails */}
           <div className="pt-2">
             <div className="mb-1 text-xs font-medium text-[#202124]">
-              Verified Clean Proof Gallery ({verifiedReports.length})
+              {tr('audit_gallery', langMode)} ({verifiedReports.length})
             </div>
             <div className="divide-y divide-[#E8EAED]">
               {verifiedReports.map((item) => {
@@ -437,11 +508,23 @@ export default function PublicAuditView() {
                     </button>
 
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedEntity({ type: 'report', id: item.id });
+                          focusMap([item.lat, item.lng], 16);
+                          setMobileView('MAP');
+                        }}
+                        className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#C2E7FF]/70 px-3 py-1 text-[11px] font-medium text-[#001D35] hover:bg-[#C2E7FF] sm:min-h-[30px]"
+                      >
+                        <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span>{tr('citizen_pin', langMode)}</span>
+                      </button>
                       <a
                         href={buildWhatsAppShareHref(item)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 text-[11px] font-medium text-emerald-800 hover:bg-emerald-100"
+                        className="inline-flex min-h-[44px] items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 text-[11px] font-medium text-emerald-800 hover:bg-emerald-100 sm:min-h-[30px]"
                       >
                         <MessageCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
                         <span>{tr('citizen_shareWa', langMode)}</span>
@@ -451,7 +534,7 @@ export default function PublicAuditView() {
                         onClick={() => handleCopyWhatsAppText(item)}
                         aria-label={`Copy WhatsApp Text for ${item.id}`}
                         title="Copy WhatsApp Text"
-                        className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-black/15 bg-white text-[#3C4043] hover:bg-[#F5F5F3]"
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-black/15 bg-white text-[#3C4043] hover:bg-[#F5F5F3] sm:h-7 sm:w-7"
                       >
                         {copiedWhatsAppId === item.id ? (
                           <Check className="h-3 w-3 text-[#059669]" />
@@ -467,9 +550,20 @@ export default function PublicAuditView() {
           </div>
         </section>
       ) : (
-        <div className="py-5 text-xs text-[#70757A]">
-          No verified clean records in {selectedWard}. Click All Wards to view
-          verified proofs across Bengaluru.
+        <div className="space-y-2 py-5 text-xs text-[#70757A]">
+          <p>
+            No verified clean records in {selectedWard}.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedWard('ALL');
+              focusMap(BENGALURU_CENTER, BENGALURU_DEFAULT_ZOOM);
+            }}
+            className="inline-flex min-h-[44px] items-center rounded-full bg-[#1A73E8] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#1557B0] sm:min-h-[32px]"
+          >
+            {tr('app_allWards', langMode)}
+          </button>
         </div>
       )}
 
@@ -479,7 +573,7 @@ export default function PublicAuditView() {
           <div className="flex items-center gap-1.5">
             <Award className="h-4 w-4 text-[#188038]" aria-hidden="true" />
             <h2 className="text-[13px] font-medium text-[#202124]">
-              Ward-by-Ward Public Leaderboard
+              {tr('audit_leaderboard', langMode)}
             </h2>
           </div>
           <span className="text-[11px] text-[#70757A]">
@@ -495,7 +589,7 @@ export default function PublicAuditView() {
               row.dynamicPickupPct >= 88
                 ? 'text-[#188038]'
                 : row.dynamicPickupPct >= 68
-                  ? 'text-[#B06000]'
+                  ? 'text-[#92400E]'
                   : 'text-[#D93025]';
             const barColor =
               row.dynamicPickupPct >= 88
@@ -553,11 +647,11 @@ export default function PublicAuditView() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <ReceiptIndianRupee
-              className="h-3.5 w-3.5 text-[#D97706]"
+              className="h-3.5 w-3.5 text-[#92400E]"
               aria-hidden="true"
             />
             <h2 className="text-xs font-semibold text-[#0A0A0A]">
-              BSWML GPS-Verified Contractor Billing Ledger
+              {tr('audit_ledger', langMode)}
             </h2>
           </div>
           <span className="font-mono-data text-[10px] text-[#52525B]">
@@ -584,11 +678,17 @@ export default function PublicAuditView() {
           />
         </div>
 
+        <div className="flex items-center justify-end text-[10px] font-medium text-[#52525B]">
+          <span>{tr('map_scrollCue', langMode)}</span>
+        </div>
+
         <div className="max-w-full overflow-x-auto rounded-xl border border-black/[0.06] bg-white">
-          <table className="w-full min-w-[560px] border-collapse text-left text-[11px]">
+          <table className="w-full min-w-[540px] border-collapse text-left text-[11px]">
             <thead>
               <tr className="border-b border-black/[0.06] bg-[#F7F7F5] text-[10px] font-semibold text-[#52525B]">
-                <th className="px-2.5 py-2">Contractor Name</th>
+                <th className="sticky left-0 z-10 bg-[#F7F7F5] px-2.5 py-2">
+                  Contractor Name
+                </th>
                 <th className="px-2.5 py-2">Assigned Ward</th>
                 <th className="px-2.5 py-2">GPS Milestones</th>
                 <th className="px-2.5 py-2">Clean Proofs</th>
@@ -607,11 +707,12 @@ export default function PublicAuditView() {
                         truck.routeCoords[0];
                       setSelectedEntity({ type: 'truck', id: truck.id });
                       focusMap(pos, 15);
+                      setMobileView('MAP');
                     }
                   }}
-                  className="cursor-pointer bg-white transition-colors hover:bg-[#F7F7F5]"
+                  className="group cursor-pointer bg-white transition-colors hover:bg-[#F7F7F5]"
                 >
-                  <td className="px-2.5 py-2">
+                  <td className="sticky left-0 z-10 bg-white px-2.5 py-2 group-hover:bg-[#F7F7F5]">
                     <div className="font-semibold text-[#0A0A0A]">
                       {row.contractorName}
                     </div>
@@ -626,7 +727,10 @@ export default function PublicAuditView() {
                     {row.completedMilestones} / {row.targetMilestones}
                     {row.missedStreets.length > 0 && (
                       <div className="text-[9px] font-semibold text-[#DC2626]">
-                        {row.missedStreets.length} missed street
+                        {row.missedStreets.length}{' '}
+                        {row.missedStreets.length === 1
+                          ? 'missed street'
+                          : 'missed streets'}
                       </div>
                     )}
                   </td>
@@ -665,7 +769,7 @@ export default function PublicAuditView() {
       <section className="space-y-2 py-3.5">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-[13px] font-medium text-[#202124]">
-            Open Unresolved Audit Queue ({openAuditReports.length})
+            {tr('audit_openQueue', langMode)} ({openAuditReports.length})
           </h2>
           <span className="font-mono-data text-[10px] font-semibold text-[#D93025]">
             AWAITING PROOF
@@ -708,7 +812,7 @@ export default function PublicAuditView() {
                         className={`font-mono-data inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                           (item.upvotes || 1) >= 2
                             ? 'bg-[#E6F4EA] text-[#188038]'
-                            : 'bg-[#FEF7E0] text-[#B06000]'
+                            : 'bg-amber-50 text-[#92400E]'
                         }`}
                       >
                         {(item.upvotes || 1) >= 2
@@ -729,10 +833,10 @@ export default function PublicAuditView() {
                 <button
                   type="button"
                   onClick={() => openCouncillorMailer({ reportId: item.id })}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#1A73E8] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#1557B0]"
+                  className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#1A73E8] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#1557B0] sm:min-h-[32px]"
                 >
                   <Mail className="h-3 w-3" aria-hidden="true" />
-                  <span>Mail Councillor</span>
+                  <span>{tr('citizen_mailCouncillor', langMode)}</span>
                 </button>
                 <button
                   type="button"
@@ -741,10 +845,10 @@ export default function PublicAuditView() {
                     focusMap([item.lat, item.lng], 16);
                     setMobileView('MAP');
                   }}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#C2E7FF]/70 px-3 py-1.5 text-[11px] font-medium text-[#001D35] hover:bg-[#C2E7FF]"
+                  className="inline-flex min-h-[44px] items-center gap-1 rounded-full bg-[#C2E7FF]/70 px-3 py-1.5 text-[11px] font-medium text-[#001D35] hover:bg-[#C2E7FF] sm:min-h-[32px]"
                 >
                   <MapPin className="h-3 w-3" aria-hidden="true" />
-                  <span>Pin</span>
+                  <span>{tr('citizen_pin', langMode)}</span>
                 </button>
               </div>
             </div>
