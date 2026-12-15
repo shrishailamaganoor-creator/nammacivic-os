@@ -48,6 +48,7 @@ import {
 } from '../../utils/whatsappShare';
 import { StarRatingBar } from '../CivicCharts';
 import EscalationModal from '../EscalationModal';
+import GeoCameraModal from '../GeoCameraModal';
 import KannadaVoiceWidget, {
   speakCivicConfirmation,
 } from '../KannadaVoiceWidget';
@@ -137,6 +138,7 @@ export default function CitizenPortal() {
   const [copiedWhatsAppId, setCopiedWhatsAppId] = useState(null);
   const [showSharePreview, setShowSharePreview] = useState(false);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
+  const [isGeoCameraOpen, setIsGeoCameraOpen] = useState(false);
   const [lockedQrAsset, setLockedQrAsset] = useState(null);
   const [escalationState, setEscalationState] = useState(null);
 
@@ -1614,11 +1616,13 @@ export default function CitizenPortal() {
                   <span className="font-mono-data rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-800">
                     {activeCoords.source === 'QR_SCAN'
                       ? `QR LOCKED · ${lockedQrAsset?.binId}`
-                      : activeCoords.source === 'MAP_CLICK'
-                        ? 'MAP CLICK'
-                        : activeCoords.source === 'NEARBY_TEST'
-                          ? '18M PROBE'
-                          : 'STREET PIN'}
+                      : activeCoords.source === 'LIVE_CAMERA'
+                        ? 'LIVE CAM GPS'
+                        : activeCoords.source === 'MAP_CLICK'
+                          ? 'MAP CLICK'
+                          : activeCoords.source === 'NEARBY_TEST'
+                            ? '18M PROBE'
+                            : 'STREET PIN'}
                   </span>
                 </div>
                 {lockedQrAsset && (
@@ -1775,13 +1779,23 @@ export default function CitizenPortal() {
                   >
                     On-Site Evidence Photo
                   </label>
-                  <label
-                    htmlFor="report-photo-upload"
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-black/15 bg-white px-2.5 py-1 text-[10px] font-medium text-[#0A0A0A] hover:bg-[#F5F5F3]"
-                  >
-                    <Upload className="h-3 w-3 text-[#059669]" aria-hidden="true" />
-                    Upload File
-                  </label>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setIsGeoCameraOpen(true)}
+                      className="inline-flex items-center gap-1 rounded-full bg-[#1A73E8] px-3 py-1 text-[10px] font-semibold text-white shadow-2xs hover:bg-[#1557B0]"
+                    >
+                      <Camera className="h-3 w-3" aria-hidden="true" />
+                      Use Live Camera
+                    </button>
+                    <label
+                      htmlFor="report-photo-upload"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-black/15 bg-white px-2.5 py-1 text-[10px] font-medium text-[#0A0A0A] hover:bg-[#F5F5F3]"
+                    >
+                      <Upload className="h-3 w-3 text-[#059669]" aria-hidden="true" />
+                      Upload File
+                    </label>
+                  </div>
                   <input
                     id="report-photo-upload"
                     type="file"
@@ -1944,6 +1958,33 @@ export default function CitizenPortal() {
         defaultWard={activePreset.ward}
         onScanComplete={handleQrScanComplete}
         onClose={() => setIsQrModalOpen(false)}
+      />
+
+      <GeoCameraModal
+        isOpen={isGeoCameraOpen}
+        mode="CITIZEN"
+        wardName={effectiveWardName}
+        wardNumber={effectiveWardNumber}
+        streetName={streetInput}
+        fallbackLat={activeCoords.lat}
+        fallbackLng={activeCoords.lng}
+        onCaptureConfirm={(captured) => {
+          setPhotoError(null);
+          setDraftPhoto({
+            photoUrl: captured.photoUrl,
+            imageHash: captured.imageHash,
+            label: `${captured.evidenceId} · ${captured.label}`,
+            capturedAtIso: captured.capturedAtIso,
+          });
+          if (!lockedQrAsset) {
+            setCitizenDraftPin({
+              lat: captured.lat,
+              lng: captured.lng,
+              source: 'LIVE_CAMERA',
+            });
+          }
+        }}
+        onClose={() => setIsGeoCameraOpen(false)}
       />
 
       <EscalationModal

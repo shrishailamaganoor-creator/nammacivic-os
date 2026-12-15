@@ -34,6 +34,7 @@ import {
   matchesSearchAndBounds,
 } from '../../utils/spatial';
 import { StarRatingBar } from '../CivicCharts';
+import GeoCameraModal from '../GeoCameraModal';
 import KannadaVoiceWidget, {
   speakCivicConfirmation,
 } from '../KannadaVoiceWidget';
@@ -77,6 +78,7 @@ export default function BBMPFleetView() {
   const [secondAnglePhoto, setSecondAnglePhoto] = useState(null);
   const [qrVerifiedAsset, setQrVerifiedAsset] = useState(null);
   const [isWorkerQrModalOpen, setIsWorkerQrModalOpen] = useState(false);
+  const [isWorkerCameraOpen, setIsWorkerCameraOpen] = useState(false);
   const [isAfterStaleSim, setIsAfterStaleSim] = useState(false);
   const [lockCountdown, setLockCountdown] = useState(null);
   const [mixedPhoto, setMixedPhoto] = useState(null);
@@ -939,6 +941,14 @@ export default function BBMPFleetView() {
                     Step 2 · Before → After Proof Uploader
                   </span>
                   <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setIsWorkerCameraOpen(true)}
+                      className="inline-flex items-center gap-1 rounded-full bg-[#1A73E8] px-3 py-1 text-[10px] font-semibold text-white shadow-2xs hover:bg-[#1557B0]"
+                    >
+                      <Camera className="h-3 w-3" aria-hidden="true" />
+                      Use Live Camera
+                    </button>
                     <label
                       htmlFor="worker-after-upload"
                       className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-black/15 bg-white px-2.5 py-1 text-[10px] font-medium text-[#0A0A0A] hover:bg-[#F5F5F3]"
@@ -1253,6 +1263,27 @@ export default function BBMPFleetView() {
           );
         }}
         onClose={() => setIsWorkerQrModalOpen(false)}
+      />
+
+      <GeoCameraModal
+        isOpen={isWorkerCameraOpen}
+        mode="WORKER"
+        wardName={activeResolutionTicket?.ward || activeTruck?.ward || 'Mahadevapura'}
+        wardNumber={activeResolutionTicket?.wardNumber || activeTruck?.wardNumber || 82}
+        streetName={activeResolutionTicket?.streetName || activeTruck?.routeName || 'Ward Corridor'}
+        fallbackLat={activeResolutionTicket?.lat || 12.9856}
+        fallbackLng={activeResolutionTicket?.lng || 77.7289}
+        onCaptureConfirm={(captured) => {
+          setIsAfterStaleSim(false);
+          setAfterPhoto({
+            url: captured.photoUrl,
+            label: `${captured.evidenceId} · ${captured.label}`,
+            proximityMeters: captured.proximityMeters ?? 8,
+            capturedAtMs: captured.capturedAtMs,
+            exifAgeMinutes: 0,
+          });
+        }}
+        onClose={() => setIsWorkerCameraOpen(false)}
       />
     </div>
   );
