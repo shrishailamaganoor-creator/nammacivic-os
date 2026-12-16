@@ -1,5 +1,4 @@
 export const LANG_MODES = [
-  { id: 'BILINGUAL', label: 'EN + ಕನ್ನಡ' },
   { id: 'EN', label: 'EN' },
   { id: 'KN', label: 'ಕನ್ನಡ' },
 ];
@@ -32,8 +31,11 @@ export const DICT = {
   nav_liveShort: { en: 'Live', kn: 'ಲೈವ್' },
   nav_reset: { en: 'Reset', kn: 'ಮರುಹೊಂದಿಸಿ' },
   nav_signIn: { en: 'Sign in', kn: 'ಸೈನ್ ಇನ್' },
-  nav_list: { en: 'List', kn: 'ಪಟ್ಟಿ' },
-  nav_map: { en: 'Map', kn: 'ನಕ್ಷೆ' },
+  nav_list: { en: 'List View', kn: 'ಪಟ್ಟಿ ನೋಟ' },
+  nav_map: { en: 'Map View', kn: 'ನಕ್ಷೆ ನೋಟ' },
+  nav_viewMap: { en: 'View Map', kn: 'ನಕ್ಷೆ ನೋಡಿ' },
+  nav_backToFeed: { en: 'Back to Feed', kn: 'ಫೀಡ್‌ಗೆ ಹಿಂತಿರುಗಿ' },
+  nav_aiAnalyst: { en: 'Civic AI Analyst', kn: 'AI ವಿಶ್ಲೇಷಕ' },
   nav_searchPlaceholder: {
     en: 'Search wards, streets, #NC...',
     kn: 'ವಾರ್ಡ್, ರಸ್ತೆ, #NC ಹುಡುಕಿ...',
@@ -41,6 +43,9 @@ export const DICT = {
 
   // Categories
   cat_GARBAGE_BLACKSPOT: { en: 'Garbage Blackspot', kn: 'ಕಸದ ಬ್ಲ್ಯಾಕ್‌ಸ್ಪಾಟ್' },
+  cat_WATERLOGGED_POTHOLE: { en: 'Waterlogged Pothole', kn: 'ನೀರು ತುಂಬಿದ ಗುಂಡಿ' },
+  cat_OVERFLOWING_DRAIN: { en: 'Overflowing Storm Drain', kn: 'ಉಕ್ಕಿ ಹರಿಯುವ ಚರಂಡಿ' },
+  cat_BROKEN_STREETLIGHT: { en: 'Broken Streetlight', kn: 'ಹಾಳಾದ ಬೀದಿ ದೀಪ' },
   cat_CD_DEBRIS: { en: 'C&D Debris', kn: 'ಕಟ್ಟಡ ತ್ಯಾಜ್ಯ' },
   cat_DUG_ROAD: { en: 'Repeatedly Dug Road', kn: 'ಮತ್ತೆ ಅಗೆದ ರಸ್ತೆ' },
   cat_ILLEGAL_FEE: { en: 'Unofficial Cash Demand', kn: 'ಅಕ್ರಮ ನಗದು ಬೇಡಿಕೆ' },
@@ -52,8 +57,9 @@ export const DICT = {
   },
   map_layers: { en: 'Layers', kn: 'ಪದರಗಳು' },
   map_type: { en: 'Map type', kn: 'ನಕ್ಷೆ ವಿಧ' },
-  map_default: { en: 'Default', kn: 'ಸಾಮಾನ್ಯ' },
+  map_default: { en: 'Street Map', kn: 'ರಸ್ತೆ ನಕ್ಷೆ' },
   map_satellite: { en: 'Satellite', kn: 'ಉಪಗ್ರಹ' },
+  map_showRoute: { en: 'Show Route', kn: 'ಮಾರ್ಗ ತೋರಿಸಿ' },
   map_streets: { en: 'Streets', kn: 'ರಸ್ತೆಗಳು' },
   map_satLabels: {
     en: 'Show street & ward labels',
@@ -130,7 +136,10 @@ export const DICT = {
     en: 'Hide WhatsApp Message Preview',
     kn: 'ವಾಟ್ಸಾಪ್ ಪೂರ್ವವೀಕ್ಷಣೆ ಮುಚ್ಚಿ',
   },
-  citizen_snapReport: { en: 'Snap & Report Issue', kn: 'ಫೋಟೋ ತೆಗೆದು ವರದಿ ಮಾಡಿ' },
+  citizen_snapReport: { en: 'Snap & Report Issue (AI Verify)', kn: 'ಫೋಟೋ ವರದಿ (AI ಪರಿಶೀಲನೆ)' },
+  citizen_testPhoneQr: { en: 'Test Live on Phone (QR)', kn: 'ಫೋನ್‌ನಲ್ಲಿ ಪರೀಕ್ಷಿಸಿ (QR)' },
+  citizen_wardUtilities: { en: 'Ward Utilities & Logs', kn: 'ವಾರ್ಡ್ ಸೇವೆಗಳು ಮತ್ತು ಲಾಗ್‌ಗಳು' },
+  citizen_confirmPin: { en: '+1 Confirm', kn: '+1 ದೃಢೀಕರಿಸಿ' },
   citizen_kannadaVoice: { en: 'Voice', kn: 'ಕನ್ನಡ ಧ್ವನಿ' },
   citizen_scanQr: { en: 'Scan QR', kn: 'QR ಸ್ಕ್ಯಾನ್' },
   citizen_shareWa: { en: 'Share on WhatsApp', kn: 'ವಾಟ್ಸಾಪ್‌ನಲ್ಲಿ ಹಂಚಿ' },
@@ -163,12 +172,12 @@ export const DICT = {
     kn: 'ಸ್ಥಳದ ಸಾಕ್ಷ್ಯ ಫೋಟೋ',
   },
   drawer_useLiveCam: {
-    en: 'Use Live Camera',
-    kn: 'ಲೈವ್ ಕ್ಯಾಮೆರಾ ಬಳಸಿ',
+    en: 'Open Camera',
+    kn: 'ಕ್ಯಾಮೆರಾ ತೆರೆಯಿರಿ',
   },
   drawer_uploadFile: {
-    en: 'Upload File',
-    kn: 'ಫೈಲ್ ಅಪ್‌ಲೋಡ್',
+    en: 'Upload Photo',
+    kn: 'ಫೋಟೋ ಅಪ್‌ಲೋಡ್',
   },
   drawer_sampleFresh: {
     en: 'Load Sample Photo (Fresh)',
@@ -460,17 +469,14 @@ export const DICT = {
   },
 };
 
-export function tr(key, langMode = 'BILINGUAL', fallbackEn = '') {
+export function tr(key, langMode = 'EN', fallbackEn = '') {
   const entry = DICT[key];
   if (!entry) return fallbackEn || key;
-  if (langMode === 'EN') return entry.en;
   if (langMode === 'KN') return entry.kn;
-  if (entry.en === entry.kn) return entry.en;
-  return `${entry.en} · ${entry.kn}`;
+  return entry.en;
 }
 
-export function trPair(enText, knText, langMode = 'BILINGUAL') {
-  if (langMode === 'EN') return enText;
+export function trPair(enText, knText, langMode = 'EN') {
   if (langMode === 'KN') return knText;
-  return `${enText} · ${knText}`;
+  return enText;
 }

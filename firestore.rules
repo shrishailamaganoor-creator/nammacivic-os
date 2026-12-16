@@ -1,0 +1,86 @@
+rules_version = '2';
+
+// =============================================================================
+// Assumed Data Model — NammaCivic OS (Bengaluru Civic Audit & Sync)
+// =============================================================================
+//
+// Auth Model:
+//   - Collections are accessed after `ensureFirebaseSession()`, which
+//     establishes a Firebase Auth session (Anonymous Sign-In or signed-in user).
+//   - Every `read`, `create`, and `update` on the allow-listed collections
+//     requires an authenticated session (`request.auth != null`).
+//   - Rigid schema validation is intentionally omitted to prevent rejections
+//     on partial/merge writes across offline sync, backfill, and shared state.
+//   - Deletes are disabled across all collections (`allow delete: if false;`)
+//     to preserve the civic audit trail.
+//   - Unlisted paths are explicitly denied by the root fallback rule.
+//
+// 1. Collection: civic_reports/{reportId}
+//    - Read via `onSnapshot(query(collection(db, 'civic_reports'), orderBy('createdAt', 'desc'), limit(200)))`.
+//    - Written via `setDoc` / `setDoc(..., { merge: true })` for citizen
+//      submissions, offline-queue flushes, localStorage backfill, upvotes,
+//      BBMP clean/reject resolutions, edge-cam detections, recurrence checks,
+//      and councillor escalations.
+//
+// 2. Collection: reports/{reportId}
+//    - Civic report documents synced by authenticated sessions.
+//    - Supports `read`, `create`, and `update` for authenticated users; deletes disabled.
+//
+// 3. Collection: civic_bwg_logs/{logId}
+//    - Read via `onSnapshot(query(collection(db, 'civic_bwg_logs'), orderBy('loggedAt', 'desc'), limit(100)))`.
+//    - Written via `setDoc(..., { merge: true })` using `BWG-2026-xxx` IDs.
+//
+// 4. Collection: civic_shared_state/{docId}
+//    - Read via `onSnapshot(collection(db, 'civic_shared_state'))`.
+//    - Written via `setDoc(..., { merge: true })` for shared state documents
+//      (e.g., `clusters`, `roadCuts`, `wardCheckIns`).
+//
+// =============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // Helper Functions
+    // =========================================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // =========================================================================
+    // Collection Rules
+    // =========================================================================
+
+    // 1. Civic Reports & Audit Trail
+    match /civic_reports/{reportId} {
+      allow read, create, update: if isAuthenticated();
+      allow delete: if false;
+    }
+
+    // 2. Reports Collection
+    match /reports/{reportId} {
+      allow read, create, update: if isAuthenticated();
+      allow delete: if false;
+    }
+
+    // 3. Bulk Waste Generator (BWG) 4-Stream Logs
+    match /civic_bwg_logs/{logId} {
+      allow read, create, update: if isAuthenticated();
+      allow delete: if false;
+    }
+
+    // 4. Shared Civic Sync State (clusters, roadCuts, wardCheckIns)
+    match /civic_shared_state/{docId} {
+      allow read, create, update: if isAuthenticated();
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // Explicit Default-Deny Fallback
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

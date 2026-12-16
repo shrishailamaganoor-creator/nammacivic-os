@@ -6,33 +6,97 @@ import {
 } from '@turf/turf';
 
 const CLUSTER_RADIUS_METERS = 150;
-const MIN_CLUSTER_PINS = 3;
+const MIN_CLUSTER_PINS = 2;
+
+export function getLocalDateKey(dateInput = new Date()) {
+  const date = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  if (Number.isNaN(date.getTime())) {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  }
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+export function getLocalIsoTimestamp(date = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  const offsetMinutes = -date.getTimezoneOffset();
+  const sign = offsetMinutes >= 0 ? '+' : '-';
+  const absOffset = Math.abs(offsetMinutes);
+  const offHours = pad(Math.floor(absOffset / 60));
+  const offMins = pad(absOffset % 60);
+
+  return (
+    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
+    `T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}` +
+    `${sign}${offHours}:${offMins}`
+  );
+}
 
 export function distanceMeters(lat1, lng1, lat2, lng2) {
   return turfDistance(
-    turfPoint([lng1, lat1]),
-    turfPoint([lng2, lat2]),
+    turfPoint([Number(lng1), Number(lat1)]),
+    turfPoint([Number(lng2), Number(lat2)]),
     { units: 'meters' },
   );
 }
 
+export function distanceKilometers(lat1, lng1, lat2, lng2) {
+  return turfDistance(
+    turfPoint([Number(lng1), Number(lat1)]),
+    turfPoint([Number(lng2), Number(lat2)]),
+    { units: 'kilometers' },
+  );
+}
+
+export function formatDistanceCompact(meters) {
+  if (!Number.isFinite(meters)) return '—';
+  if (meters < 1000) return `${Math.round(meters)}m away`;
+  return `${(meters / 1000).toFixed(1)} km away`;
+}
+
+export function estimateEtaMinutes(meters, speedKmh = 20) {
+  if (!Number.isFinite(meters) || meters <= 0) return 1;
+  const km = meters / 1000;
+  return Math.max(1, Math.round((km / speedKmh) * 60));
+}
+
+export function severityToScore(severity, fallback = 6.5) {
+  if (severity === 'HIGH') return 9.0;
+  if (severity === 'MEDIUM') return 6.5;
+  if (severity === 'LOW') return 3.5;
+  const n = Number(fallback);
+  return Number.isFinite(n) ? n : 6.5;
+}
+
+export function scoreToSeverity(score) {
+  const n = Number(score);
+  if (!Number.isFinite(n)) return 'MEDIUM';
+  if (n >= 7.8) return 'HIGH';
+  if (n >= 4.8) return 'MEDIUM';
+  return 'LOW';
+}
+
 /**
- * Runs @turf/clusters-dbscan (150m radius, minPoints 3) across OPEN garbage/debris
- * reports and edge-camera overflow flags to recommend Smart Community Bin zones.
+ * Runs @turf/turf clustersDbscan (150m radius, minPoints 2) across active
+ * OPEN / IN_PROGRESS reports to pin BIN_NEEDED infrastructure locations.
  */
-export function computeSmartBinClusters(reports, approvedClusterIds = []) {
-  const candidates = reports.filter(
+export function computeInfrastructurePins(reports = [], approvedClusterIds = []) {
+  const candidates = (reports || []).filter(
     (r) =>
-      r.status === 'OPEN' &&
-      (r.category === 'GARBAGE_BLACKSPOT' ||
-        r.category === 'CD_DEBRIS' ||
-        r.source === 'CAMERA_FLAGGED'),
+      (r.status === 'OPEN' || r.status === 'IN_PROGRESS') &&
+      r.category !== 'ILLEGAL_FEE' &&
+      Number.isFinite(Number(r.lat)) &&
+      Number.isFinite(Number(r.lng)),
   );
 
   if (candidates.length < MIN_CLUSTER_PINS) return [];
 
   const fc = featureCollection(
-    candidates.map((r) => turfPoint([r.lng, r.lat], { report: r })),
+    candidates.map((r) =>
+      turfPoint([Number(r.lng), Number(r.lat)], { report: r }),
+    ),
   );
 
   const clustered = clustersDbscan(fc, CLUSTER_RADIUS_METERS / 1000, {
@@ -51,47 +115,319 @@ export function computeSmartBinClusters(reports, approvedClusterIds = []) {
   }
 
   const approvedSet = new Set(approvedClusterIds);
-  const clusters = [];
+  const pins = [];
 
   for (const component of groups.values()) {
     if (component.length < MIN_CLUSTER_PINS) continue;
 
     const centerLat =
-      component.reduce((sum, item) => sum + item.lat, 0) / component.length;
+      component.reduce((sum, item) => sum + Number(item.lat), 0) / component.length;
     const centerLng =
-      component.reduce((sum, item) => sum + item.lng, 0) / component.length;
-    const totalUpvotes = component.reduce(
-      (sum, item) => sum + (item.upvotes || 0),
+      component.reduce((sum, item) => sum + Number(item.lng), 0) / component.length;
+    const totalConfirmations = component.reduce(
+      (sum, item) => sum + (item.confirmations || item.upvotes || 1),
       0,
     );
-    const lead = [...component].sort((a, b) => b.upvotes - a.upvotes)[0];
-    const id = `CLUSTER-${lead.wardNumber}-${lead.id.slice(-4)}`;
-    const approved = approvedSet.has(id);
-    const overflowCount30d =
-      component.length * 3 + Math.max(2, Math.round(totalUpvotes / 7));
+    const highSeverityCount = component.filter(
+      (item) => item.severity === 'HIGH' || Number(item.severityScore) >= 7.8,
+    ).length;
 
-    clusters.push({
+    const sorted = [...component].sort(
+      (a, b) =>
+        (b.confirmations || b.upvotes || 1) - (a.confirmations || a.upvotes || 1),
+    );
+    const lead = sorted[0];
+    const stableKey = [...component]
+      .map((r) => r.id)
+      .sort()[0]
+      .slice(-4);
+    const id = `BIN-${lead.wardNumber || 'BLR'}-${stableKey}`;
+    const approved = approvedSet.has(id);
+
+    let requiredCapacity = '240L Twin-Bin Station';
+    if (component.length >= 5 || highSeverityCount >= 2) {
+      requiredCapacity = '1,100L Underground Compactor';
+    } else if (component.length >= 3) {
+      requiredCapacity = '660L Smart Sensor Bin';
+    }
+
+    pins.push({
       id,
-      ward: lead.ward,
-      wardNumber: lead.wardNumber,
-      anchorStreet: lead.streetName,
+      type: approved ? 'BIN_APPROVED' : 'BIN_NEEDED',
+      status: approved ? 'BIN_APPROVED' : 'BIN_NEEDED',
+      ward: lead.ward || 'Bengaluru',
+      wardNumber: lead.wardNumber || 'LIVE',
+      address: lead.address || lead.streetName || 'Cluster Centroid',
+      anchorStreet: lead.address || lead.streetName || 'Cluster Centroid',
       lat: Number(centerLat.toFixed(6)),
       lng: Number(centerLng.toFixed(6)),
       radiusMeters: CLUSTER_RADIUS_METERS,
       pinCount: component.length,
-      totalUpvotes,
-      overflowCount30d,
+      reportCount: component.length,
+      highSeverityCount,
+      totalUpvotes: totalConfirmations,
       reportIds: component.map((r) => r.id),
       approved,
-      status: approved ? 'BIN_APPROVED' : 'RECOMMENDED',
-      recommendation:
-        component.length >= 4
-          ? 'Install 1,100L Twin Underground/Compactor Bin + Shift Tipper to 7:30 AM'
-          : 'Install 660L Smart Sensor Bin + Shift Tipper to 7:30 AM',
+      requiredCapacity,
+      recommendation: `Install ${requiredCapacity}`,
     });
   }
 
-  return clusters;
+  return pins.sort((a, b) => b.reportCount - a.reportCount);
+}
+
+/**
+ * Alias kept for map/UI callers.
+ */
+export function computeSmartBinClusters(reports, approvedClusterIds = []) {
+  return computeInfrastructurePins(reports, approvedClusterIds);
+}
+
+/**
+ * Computes ward-by-ward vehicle & worker allocations dynamically from live OPEN reports
+ * and computed infrastructure pins (zero hardcoded dummy numbers).
+ */
+export function computeDynamicWardAllocations(
+  reports = [],
+  infrastructurePins = [],
+  wardsGeo = [],
+) {
+  const byWard = new Map();
+
+  for (const w of wardsGeo) {
+    byWard.set(w.wardName, {
+      wardName: w.wardName,
+      wardNumber: w.wardNumber,
+      zone: w.zone || 'Bengaluru',
+      center: w.center,
+      councillorName: w.councillorName,
+      councillorEmail: w.councillorEmail,
+      bbmpNodalEmail: w.bbmpNodalEmail,
+      wardOfficePhone: w.wardOfficePhone,
+      statutoryMonthlyFeeInr: w.statutoryMonthlyFeeInr || 60,
+      openCount: 0,
+      inProgressCount: 0,
+      resolvedCount: 0,
+      highSeverityCount: 0,
+      totalReports: 0,
+      totalConfirmations: 0,
+      resolutionMinutes: [],
+      binsPinned: 0,
+      binsNeeded: 0,
+      binsApproved: 0,
+    });
+  }
+
+  for (const r of reports) {
+    const wardName = r.ward || 'Live GPS Zone';
+    if (!byWard.has(wardName)) {
+      byWard.set(wardName, {
+        wardName,
+        wardNumber: r.wardNumber || 'LIVE',
+        zone: 'Live Field Zone',
+        center: [Number(r.lat) || 12.9716, Number(r.lng) || 77.6412],
+        councillorName: `${wardName} Ward Office`,
+        councillorEmail: `ward.${wardName.toLowerCase().replace(/\s+/g, '')}@bbmp.gov.in`,
+        bbmpNodalEmail: `aee.${wardName.toLowerCase().replace(/\s+/g, '')}@bbmp.gov.in`,
+        wardOfficePhone: '+91 80 2266 0000',
+        statutoryMonthlyFeeInr: 60,
+        openCount: 0,
+        inProgressCount: 0,
+        resolvedCount: 0,
+        highSeverityCount: 0,
+        totalReports: 0,
+        totalConfirmations: 0,
+        resolutionMinutes: [],
+        binsPinned: 0,
+        binsNeeded: 0,
+        binsApproved: 0,
+      });
+    }
+
+    const row = byWard.get(wardName);
+    row.totalReports += 1;
+    row.totalConfirmations += Number(r.confirmations || r.upvotes || 1);
+
+    if (r.status === 'RESOLVED' || r.status === 'VERIFIED_CLEAN') {
+      row.resolvedCount += 1;
+      const start = new Date(r.timestamp || r.createdAt).getTime();
+      const end = new Date(r.resolvedAt).getTime();
+      if (!Number.isNaN(start) && !Number.isNaN(end) && end >= start) {
+        row.resolutionMinutes.push(Math.max(1, Math.round((end - start) / 60000)));
+      }
+    } else if (r.status === 'IN_PROGRESS') {
+      row.inProgressCount += 1;
+      if (r.severity === 'HIGH' || Number(r.severityScore) >= 7.8) {
+        row.highSeverityCount += 1;
+      }
+    } else {
+      row.openCount += 1;
+      if (r.severity === 'HIGH' || Number(r.severityScore) >= 7.8) {
+        row.highSeverityCount += 1;
+      }
+    }
+  }
+
+  for (const pin of infrastructurePins) {
+    const row = byWard.get(pin.ward);
+    if (!row) continue;
+    row.binsPinned += 1;
+    if (pin.approved) {
+      row.binsApproved += 1;
+    } else {
+      row.binsNeeded += 1;
+    }
+  }
+
+  const rows = [];
+  for (const row of byWard.values()) {
+    const activeCount = row.openCount + row.inProgressCount;
+    const vehiclesRequired = activeCount === 0 ? 0 : Math.ceil(activeCount / 4);
+    const nonHighActive = Math.max(0, activeCount - row.highSeverityCount);
+    const workersRequired =
+      activeCount === 0 ? 0 : row.highSeverityCount * 2 + nonHighActive;
+
+    const closureRatePct =
+      row.totalReports > 0
+        ? Math.round((row.resolvedCount / row.totalReports) * 100)
+        : 0;
+
+    let avgResolutionLabel = '—';
+    if (row.resolutionMinutes.length > 0) {
+      const avgM = Math.round(
+        row.resolutionMinutes.reduce((a, b) => a + b, 0) /
+          row.resolutionMinutes.length,
+      );
+      const h = Math.floor(avgM / 60);
+      const m = avgM % 60;
+      avgResolutionLabel = h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`;
+    } else if (activeCount > 0) {
+      avgResolutionLabel = `${activeCount} open`;
+    }
+
+    rows.push({
+      ...row,
+      activeCount,
+      vehiclesRequired,
+      workersRequired,
+      closureRatePct,
+      avgResolutionLabel,
+    });
+  }
+
+  return rows.sort((a, b) => {
+    if (b.activeCount !== a.activeCount) return b.activeCount - a.activeCount;
+    if (b.resolvedCount !== a.resolvedCount) return b.resolvedCount - a.resolvedCount;
+    return String(a.wardName).localeCompare(String(b.wardName));
+  });
+}
+
+/**
+ * Finds the nearest unresolved (OPEN) report from the worker's GPS position.
+ */
+export function findNearestOpenReport(workerLat, workerLng, reports = []) {
+  if (!Number.isFinite(Number(workerLat)) || !Number.isFinite(Number(workerLng))) {
+    return null;
+  }
+  const openList = (reports || []).filter(
+    (r) =>
+      r.status === 'OPEN' &&
+      Number.isFinite(Number(r.lat)) &&
+      Number.isFinite(Number(r.lng)),
+  );
+  if (openList.length === 0) return null;
+
+  let nearest = null;
+  let minMeters = Infinity;
+
+  for (const r of openList) {
+    const d = distanceMeters(workerLat, workerLng, r.lat, r.lng);
+    if (d < minMeters) {
+      minMeters = d;
+      nearest = r;
+    }
+  }
+
+  if (!nearest) return null;
+  return {
+    report: nearest,
+    distanceMeters: Math.round(minMeters),
+    distanceLabel: formatDistanceCompact(minMeters),
+    etaMinutes: estimateEtaMinutes(minMeters),
+  };
+}
+
+export function computeIssueHotspotClusters(
+  reports,
+  { radiusMeters = 350, minPoints = 2 } = {},
+) {
+  const candidates = (reports || []).filter((r) => r.status === 'OPEN');
+  if (candidates.length < minPoints) return [];
+
+  const fc = featureCollection(
+    candidates.map((r) => turfPoint([Number(r.lng), Number(r.lat)], { report: r })),
+  );
+  const clustered = clustersDbscan(fc, radiusMeters / 1000, {
+    units: 'kilometers',
+    minPoints,
+  });
+
+  const groups = new Map();
+  for (const feature of clustered.features) {
+    const clusterIdx = feature.properties?.cluster;
+    if (clusterIdx === undefined || clusterIdx === null) continue;
+    if (!groups.has(clusterIdx)) groups.set(clusterIdx, []);
+    groups.get(clusterIdx).push(feature.properties.report);
+  }
+
+  const result = [];
+  for (const component of groups.values()) {
+    if (component.length < minPoints) continue;
+    const centerLat =
+      component.reduce((s, r) => s + Number(r.lat), 0) / component.length;
+    const centerLng =
+      component.reduce((s, r) => s + Number(r.lng), 0) / component.length;
+    const avgSeverity = Number(
+      (
+        component.reduce(
+          (s, r) => s + severityToScore(r.severity, r.severityScore),
+          0,
+        ) / component.length
+      ).toFixed(1),
+    );
+    const totalUpvotes = component.reduce(
+      (s, r) => s + (r.confirmations || r.upvotes || 1),
+      0,
+    );
+    const lead = [...component].sort(
+      (a, b) =>
+        severityToScore(b.severity, b.severityScore) * 10 +
+        (b.confirmations || b.upvotes || 1) -
+        (severityToScore(a.severity, a.severityScore) * 10 +
+          (a.confirmations || a.upvotes || 1)),
+    )[0];
+    result.push({
+      id: `HOTSPOT-${lead.wardNumber || 'BLR'}-${lead.id.slice(-4)}`,
+      ward: lead.ward,
+      wardNumber: lead.wardNumber || 'LIVE',
+      anchorStreet: lead.address || lead.streetName,
+      dominantCategory: lead.category,
+      lat: Number(centerLat.toFixed(6)),
+      lng: Number(centerLng.toFixed(6)),
+      radiusMeters,
+      pinCount: component.length,
+      avgSeverity,
+      totalUpvotes,
+      reportIds: component.map((r) => r.id),
+    });
+  }
+
+  return result.sort(
+    (a, b) =>
+      b.avgSeverity * b.pinCount +
+      b.totalUpvotes -
+      (a.avgSeverity * a.pinCount + a.totalUpvotes),
+  );
 }
 
 export function formatIstTime(isoString) {
@@ -109,214 +445,28 @@ export function formatIstTime(isoString) {
 
 export function formatCategoryLabel(category) {
   switch (category) {
+    case 'BLACKSPOT':
     case 'GARBAGE_BLACKSPOT':
       return 'Garbage Blackspot';
+    case 'OVERFLOWING_BIN':
+      return 'Overflowing Bin';
+    case 'CONSTRUCTION_DEBRIS':
     case 'CD_DEBRIS':
-      return 'C&D Debris';
+      return 'Construction Debris';
+    case 'WATERLOGGED_POTHOLE':
+      return 'Waterlogged Pothole';
+    case 'OVERFLOWING_DRAIN':
+      return 'Overflowing Storm Drain';
+    case 'BROKEN_STREETLIGHT':
+      return 'Broken Streetlight';
     case 'DUG_ROAD':
-      return 'Dug Road / Cut';
+      return 'Dug Road / Trench';
     case 'ILLEGAL_FEE':
       return 'Illegal Fee Demand';
+    case 'NONE':
+      return 'Clear';
     default:
-      return category;
-  }
-}
-
-export function distanceKilometers(lat1, lng1, lat2, lng2) {
-  return turfDistance(
-    turfPoint([lng1, lat1]),
-    turfPoint([lng2, lat2]),
-    { units: 'kilometers' },
-  );
-}
-
-/**
- * Nearest-neighbor TSP heuristic using @turf/distance from truck's live GPS position
- * through all OPEN garbage/debris hotspots in the truck's ward (and remaining waypoints).
- */
-export function computeNearestNeighborRoute(truck, reports) {
-  if (!truck || !truck.routeCoords?.length) return null;
-
-  const startCoord =
-    truck.routeCoords[truck.currentIndex] || truck.routeCoords[0];
-
-  const openHotspots = reports.filter(
-    (r) =>
-      r.ward === truck.ward &&
-      r.status === 'OPEN' &&
-      (r.category === 'GARBAGE_BLACKSPOT' || r.category === 'CD_DEBRIS'),
-  );
-
-  // Remaining unvisited scheduled checkpoints so the shift route is apples-to-apples
-  const visitedSet = new Set(
-    Array.isArray(truck.visitedIndices)
-      ? truck.visitedIndices
-      : [truck.currentIndex],
-  );
-  const unvisitedCheckpoints = truck.routeCoords
-    .map((coord, idx) => ({
-      id: `${truck.id}-WP-${idx + 1}`,
-      label: `Route Checkpoint #${idx + 1}`,
-      category: 'MILESTONE',
-      lat: coord[0],
-      lng: coord[1],
-      kind: 'CHECKPOINT',
-      idx,
-    }))
-    .filter((pt) => pt.idx !== truck.currentIndex && !visitedSet.has(pt.idx));
-
-  // Primary numbered targets: open hotspots when present, otherwise all remaining route checkpoints
-  const targets =
-    openHotspots.length > 0
-      ? openHotspots.map((r) => ({
-          id: r.id,
-          label: r.streetName,
-          category: r.category,
-          lat: r.lat,
-          lng: r.lng,
-          kind: 'HOTSPOT',
-        }))
-      : truck.routeCoords
-          .map((coord, idx) => ({
-            id: `${truck.id}-WP-${idx + 1}`,
-            label: `Route Checkpoint #${idx + 1}`,
-            category: 'MILESTONE',
-            lat: coord[0],
-            lng: coord[1],
-            kind: 'CHECKPOINT',
-          }))
-          .filter((_, idx) => idx !== truck.currentIndex);
-
-  const remaining = [...targets];
-  const orderedStops = [];
-  const pathCoords = [startCoord];
-  let cursor = startCoord;
-  let optimizedRawKm = 0;
-
-  while (remaining.length > 0) {
-    let bestIdx = 0;
-    let bestDist = Infinity;
-
-    for (let i = 0; i < remaining.length; i++) {
-      const d = distanceKilometers(
-        cursor[0],
-        cursor[1],
-        remaining[i].lat,
-        remaining[i].lng,
-      );
-      if (d < bestDist) {
-        bestDist = d;
-        bestIdx = i;
-      }
-    }
-
-    const nextStop = remaining.splice(bestIdx, 1)[0];
-    optimizedRawKm += bestDist;
-    cursor = [nextStop.lat, nextStop.lng];
-    pathCoords.push(cursor);
-    orderedStops.push({
-      ...nextStop,
-      order: orderedStops.length + 1,
-      legKm: Number((bestDist * 1.35).toFixed(2)),
-    });
-  }
-
-  // When routing open hotspots, chain seamlessly through unvisited scheduled checkpoints
-  if (openHotspots.length > 0 && unvisitedCheckpoints.length > 0) {
-    const remainingCps = [...unvisitedCheckpoints];
-    while (remainingCps.length > 0) {
-      let bestIdx = 0;
-      let bestDist = Infinity;
-      for (let i = 0; i < remainingCps.length; i++) {
-        const d = distanceKilometers(
-          cursor[0],
-          cursor[1],
-          remainingCps[i].lat,
-          remainingCps[i].lng,
-        );
-        if (d < bestDist) {
-          bestDist = d;
-          bestIdx = i;
-        }
-      }
-      const nextCp = remainingCps.splice(bestIdx, 1)[0];
-      optimizedRawKm += bestDist;
-      cursor = [nextCp.lat, nextCp.lng];
-      pathCoords.push(cursor);
-    }
-  }
-
-  // Rejoin depot / route origin to complete shift loop
-  const depotCoord = truck.routeCoords[0];
-  const returnKm = distanceKilometers(
-    cursor[0],
-    cursor[1],
-    depotCoord[0],
-    depotCoord[1],
-  );
-  if (returnKm > 0.02) {
-    optimizedRawKm += returnKm;
-    pathCoords.push(depotCoord);
-  }
-
-  // Unoptimized baseline: fixed full route loop + uncoordinated per-hotspot detours from route midpoint/depot
-  let fixedLoopRawKm = 0;
-  for (let i = 0; i < truck.routeCoords.length; i++) {
-    const a = truck.routeCoords[i];
-    const b = truck.routeCoords[(i + 1) % truck.routeCoords.length];
-    fixedLoopRawKm += distanceKilometers(a[0], a[1], b[0], b[1]);
-  }
-
-  let unoptimizedDetourRawKm = 0;
-  if (openHotspots.length > 0) {
-    // Uncoordinated dispatch: visit each hotspot out-of-sequence from route origin
-    for (const stop of targets) {
-      unoptimizedDetourRawKm +=
-        1.1 * distanceKilometers(depotCoord[0], depotCoord[1], stop.lat, stop.lng);
-    }
-  } else {
-    // Unoptimized crisscross order across scheduled stops
-    unoptimizedDetourRawKm = fixedLoopRawKm * 0.45;
-  }
-
-  // 1.35x Bengaluru arterial road circuity factor over Haversine crow-flies distance
-  const ROAD_FACTOR = 1.35;
-  const optimizedKm = Number(
-    Math.max(1.2, optimizedRawKm * ROAD_FACTOR).toFixed(1),
-  );
-  const rawBaselineKm =
-    (fixedLoopRawKm + unoptimizedDetourRawKm) * ROAD_FACTOR;
-  const baselineKm = Number(
-    Math.max(optimizedKm + 1.1, rawBaselineKm).toFixed(1),
-  );
-  const savingsPct = Math.max(
-    8,
-    Math.round(((baselineKm - optimizedKm) / baselineKm) * 100),
-  );
-
-  return {
-    truckId: truck.id,
-    ward: truck.ward,
-    startCoord,
-    coords: pathCoords,
-    stops: orderedStops,
-    hotspotCount: openHotspots.length,
-    baselineKm,
-    optimizedKm,
-    savingsPct,
-  };
-}
-
-export function formatFleetStatus(status) {
-  switch (status) {
-    case 'ON_SCHEDULE':
-      return 'ON SCHEDULE';
-    case 'DELAYED_BY_35M':
-      return 'DELAYED +35M';
-    case 'BREAKDOWN_REASSIGNED':
-      return 'BREAKDOWN · REASSIGNED';
-    default:
-      return status;
+      return String(category || 'Civic Issue');
   }
 }
 
@@ -324,7 +474,7 @@ export function formatResolutionDuration(createdAt, resolvedAt) {
   if (!createdAt || !resolvedAt) return 'Pending';
   const start = new Date(createdAt).getTime();
   const end = new Date(resolvedAt).getTime();
-  if (Number.isNaN(start) || Number.isNaN(end)) return 'Verified';
+  if (Number.isNaN(start) || Number.isNaN(end)) return 'Resolved';
   const totalMins = Math.max(1, Math.round((end - start) / 60000));
   const hours = Math.floor(totalMins / 60);
   const mins = totalMins % 60;
@@ -332,18 +482,13 @@ export function formatResolutionDuration(createdAt, resolvedAt) {
   return `${hours}h ${String(mins).padStart(2, '0')}m`;
 }
 
-export function computeWardBounds(ward, reports, fleet) {
+export function computeWardBounds(ward, reports = []) {
   const points = [];
   if (ward?.center) points.push(ward.center);
 
   for (const r of reports) {
     if (r.ward === ward.wardName) {
-      points.push([r.lat, r.lng]);
-    }
-  }
-  for (const t of fleet) {
-    if (t.ward === ward.wardName && Array.isArray(t.routeCoords)) {
-      for (const c of t.routeCoords) points.push(c);
+      points.push([Number(r.lat), Number(r.lng)]);
     }
   }
 
@@ -359,198 +504,38 @@ export function computeWardBounds(ward, reports, fleet) {
     if (lng > maxLng) maxLng = lng;
   }
 
-  const pad = 0.004;
+  const pad = 0.006;
   return [
     [minLat - pad, minLng - pad],
     [maxLat + pad, maxLng + pad],
   ];
 }
 
-export function computeWardLeaderboard(wards, reports, fleet) {
-  const rows = wards.map((ward) => {
-    const wardReports = reports.filter((r) => r.ward === ward.wardName);
-    const openCount = wardReports.filter((r) => r.status === 'OPEN').length;
-    const verifiedReports = wardReports.filter(
-      (r) => r.status === 'VERIFIED_CLEAN',
-    );
-    const verifiedCount = verifiedReports.length;
-    const rejectedCount = wardReports.filter(
-      (r) => r.status === 'REJECTED_MIXED',
-    ).length;
-
-    const truck = fleet.find((t) => t.ward === ward.wardName);
-    let dynamicPickupPct = ward.pickupConsistencyPct;
-    if (truck && truck.targetPings > 0) {
-      const milestoneScore = Math.max(
-        0,
-        Math.min(
-          100,
-          Math.round(
-            ((truck.gpsVerifiedPings - truck.missedStreets.length * 4) /
-              truck.targetPings) *
-              100,
-          ),
-        ),
-      );
-      dynamicPickupPct = Math.round(
-        (ward.pickupConsistencyPct + milestoneScore) / 2,
-      );
-    }
-
-    const resolvedMinutes = verifiedReports
-      .map((r) => {
-        const s = new Date(r.createdAt).getTime();
-        const e = new Date(r.resolvedAt).getTime();
-        return Number.isNaN(s) || Number.isNaN(e)
-          ? null
-          : Math.max(1, Math.round((e - s) / 60000));
-      })
-      .filter((v) => v !== null);
-
-    let avgResolutionLabel = 'No clean closures';
-    if (resolvedMinutes.length > 0) {
-      const avgMins = Math.round(
-        resolvedMinutes.reduce((a, b) => a + b, 0) / resolvedMinutes.length,
-      );
-      const h = Math.floor(avgMins / 60);
-      const m = avgMins % 60;
-      avgResolutionLabel = h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`;
-    } else if (openCount > 0) {
-      const avgRem = (
-        wardReports
-          .filter((r) => r.status === 'OPEN')
-          .reduce((sum, r) => sum + (r.slaHoursRemaining || 0), 0) / openCount
-      ).toFixed(1);
-      avgResolutionLabel = `${avgRem}h SLA rem`;
-    }
-
-    const totalRatioDenominator = openCount + verifiedCount + rejectedCount;
-    const cleanSharePct =
-      totalRatioDenominator > 0
-        ? Math.round((verifiedCount / totalRatioDenominator) * 100)
-        : 100;
-
-    return {
-      wardNumber: ward.wardNumber,
-      wardName: ward.wardName,
-      zone: ward.zone,
-      dynamicPickupPct,
-      openCount,
-      verifiedCount,
-      rejectedCount,
-      cleanSharePct,
-      avgResolutionLabel,
-      bounds: computeWardBounds(ward, reports, fleet),
-    };
-  });
-
-  return rows.sort((a, b) => {
-    if (b.dynamicPickupPct !== a.dynamicPickupPct) {
-      return b.dynamicPickupPct - a.dynamicPickupPct;
-    }
-    return b.verifiedCount - a.verifiedCount;
-  });
+export function computeWardLeaderboard(wardsGeo = [], reports = []) {
+  const allocations = computeDynamicWardAllocations(reports, [], wardsGeo);
+  return allocations
+    .filter((w) => w.totalReports > 0)
+    .map((w) => {
+      const wardGeo = wardsGeo.find((wg) => wg.wardName === w.wardName);
+      return {
+        wardNumber: w.wardNumber,
+        wardName: w.wardName,
+        zone: w.zone,
+        openCount: w.openCount + w.inProgressCount,
+        verifiedCount: w.resolvedCount,
+        totalCount: w.totalReports,
+        cleanSharePct: w.closureRatePct,
+        dynamicPickupPct: w.closureRatePct,
+        avgResolutionLabel: w.avgResolutionLabel,
+        bounds: computeWardBounds(wardGeo || { wardName: w.wardName, center: w.center }, reports),
+      };
+    })
+    .sort((a, b) => {
+      if (b.cleanSharePct !== a.cleanSharePct) return b.cleanSharePct - a.cleanSharePct;
+      return b.verifiedCount - a.verifiedCount;
+    });
 }
 
-export function computeWardResourceForecast(
-  ward,
-  clusters,
-  { popGrowthPct = 12, targetSlaHours = 24, policySimulations = {} } = {},
-) {
-  const growthScale = 1 + popGrowthPct / 180;
-  const slaScale = Math.pow(24 / Math.max(6, targetSlaHours), 0.28);
-  const seoulReduction = policySimulations.seoulRfid ? 0.92 : 1;
-  const singaporeReduction =
-    policySimulations.singaporeDuctBins &&
-    (ward.wardName === 'Mahadevapura' || ward.wardName === 'KR Pura')
-      ? 0.95
-      : 1;
-
-  const aiRequiredTippers = Math.max(
-    ward.assignedTippers,
-    Math.round(
-      ward.requiredTippers *
-        growthScale *
-        slaScale *
-        seoulReduction *
-        singaporeReduction,
-    ),
-  );
-  const tipperDeficit = Math.max(0, aiRequiredTippers - ward.assignedTippers);
-  const newJobsNeeded = tipperDeficit * 2;
-  const pendingWardClusters = clusters.filter(
-    (c) => c.ward === ward.wardName && !c.approved,
-  ).length;
-  const communalBinsNeeded =
-    pendingWardClusters * 2 + Math.ceil(tipperDeficit / 2);
-
-  return {
-    wardNumber: ward.wardNumber,
-    wardName: ward.wardName,
-    assignedTippers: ward.assignedTippers,
-    aiRequiredTippers,
-    tipperDeficit,
-    newJobsNeeded,
-    communalBinsNeeded,
-    infraScore: ward.infraScore ?? 70,
-  };
-}
-
-export function computeContractorBilling(fleet, reports) {
-  return fleet.map((truck) => {
-    const gpsRatioPct =
-      truck.targetPings > 0
-        ? Math.round((truck.gpsVerifiedPings / truck.targetPings) * 100)
-        : 0;
-    const missedPenalty = (truck.missedStreets?.length || 0) * 12;
-    const statusPenalty =
-      truck.status === 'DELAYED_BY_35M'
-        ? 3
-        : truck.status === 'BREAKDOWN_REASSIGNED'
-          ? 8
-          : 0;
-
-    const wardReports = reports.filter((r) => r.ward === truck.ward);
-    const verifiedProofs = wardReports.filter(
-      (r) => r.status === 'VERIFIED_CLEAN',
-    ).length;
-    const rejectedMixed = wardReports.filter(
-      (r) => r.status === 'REJECTED_MIXED',
-    ).length;
-    const openCount = wardReports.filter((r) => r.status === 'OPEN').length;
-
-    // Factor verified Clean Proofs & closure backlog cleanly without hidden 0.98 tax
-    const cleanClosureDelta =
-      openCount > 0 && verifiedProofs === 0 ? -4 : Math.min(4, verifiedProofs);
-
-    const rawEligibility =
-      gpsRatioPct - missedPenalty - statusPenalty + cleanClosureDelta;
-
-    const payoutEligibilityPct = Math.max(0, Math.min(100, rawEligibility));
-    const approved = payoutEligibilityPct >= 85 && missedPenalty === 0;
-
-    return {
-      vehicleId: truck.id,
-      contractorName: truck.contractorName,
-      ward: truck.ward,
-      wardNumber: truck.wardNumber,
-      completedMilestones: truck.gpsVerifiedPings,
-      targetMilestones: truck.targetPings,
-      missedStreets: truck.missedStreets || [],
-      verifiedProofs,
-      rejectedMixed,
-      payoutEligibilityPct,
-      approved,
-      statusLabel: approved
-        ? `${payoutEligibilityPct}% Approved`
-        : `${payoutEligibilityPct}% Held Back — Penalty Applied`,
-    };
-  });
-}
-
-/**
- * Filters a list item against the Google Maps sidebar search input and optional live viewport bounds.
- */
 export function matchesSearchAndBounds({
   textParts = [],
   lat,
@@ -582,4 +567,79 @@ export function matchesSearchAndBounds({
   }
 
   return true;
+}
+
+export function detectWardAndStreetFromCoords(
+  lat,
+  lng,
+  wards = [],
+  streetPresets = [],
+) {
+  let nearestWard = wards[0] || {
+    wardName: 'Mahadevapura',
+    wardNumber: 82,
+    center: [12.9856, 77.7289],
+  };
+  let bestWardDist = Infinity;
+
+  for (const w of wards) {
+    if (!Array.isArray(w.center)) continue;
+    const d = distanceMeters(lat, lng, w.center[0], w.center[1]);
+    if (d < bestWardDist) {
+      bestWardDist = d;
+      nearestWard = w;
+    }
+  }
+
+  let nearestStreet = null;
+  let bestStreetDist = Infinity;
+  for (const preset of streetPresets) {
+    const d = distanceMeters(lat, lng, preset.lat, preset.lng);
+    if (d < bestStreetDist) {
+      bestStreetDist = d;
+      nearestStreet = preset;
+    }
+  }
+
+  const streetName =
+    nearestStreet && bestStreetDist <= 900
+      ? nearestStreet.streetName
+      : `${nearestWard.wardName} (${Number(lat).toFixed(4)}, ${Number(lng).toFixed(4)})`;
+
+  return {
+    ward: nearestWard.wardName,
+    wardNumber: nearestWard.wardNumber,
+    streetName,
+    matchedPresetId:
+      nearestStreet && bestStreetDist <= 1200 ? nearestStreet.id : null,
+  };
+}
+
+export function getSpreadMarkerPositions(reports = []) {
+  const buckets = new Map();
+  for (const r of reports) {
+    const key = `${Math.round(Number(r.lat) * 3600)}:${Math.round(Number(r.lng) * 3600)}`;
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(r);
+  }
+
+  const positions = new Map();
+  for (const group of buckets.values()) {
+    if (group.length <= 1) {
+      for (const r of group) {
+        positions.set(r.id, [Number(r.lat), Number(r.lng)]);
+      }
+      continue;
+    }
+    const radiusLat = 0.00022;
+    const radiusLng = 0.00024;
+    group.forEach((r, idx) => {
+      const angle = (2 * Math.PI * idx) / group.length - Math.PI / 2;
+      positions.set(r.id, [
+        Number(r.lat) + Math.sin(angle) * radiusLat,
+        Number(r.lng) + Math.cos(angle) * radiusLng,
+      ]);
+    });
+  }
+  return positions;
 }

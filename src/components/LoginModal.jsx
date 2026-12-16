@@ -12,12 +12,13 @@ export default function LoginModal() {
     loginSession,
     logoutSession,
     wards,
+    deviceProfile,
     langMode,
   } = useCivic();
 
-  const [mode, setMode] = useState('OFFICER');
-  const [name, setName] = useState('Raghavendra Rao (SI)');
-  const [identifier, setIdentifier] = useState('si.mahadevapura82@bbmp.gov.in');
+  const [mode, setMode] = useState('CITIZEN');
+  const [name, setName] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [ward, setWard] = useState('Mahadevapura');
   const dialogRef = useRef(null);
 
@@ -52,12 +53,16 @@ export default function LoginModal() {
 
   const handleModeSwitch = (nextMode) => {
     setMode(nextMode);
-    if (nextMode === 'OFFICER') {
-      setName('Raghavendra Rao (SI)');
-      setIdentifier('si.mahadevapura82@bbmp.gov.in');
+  };
+
+  const handleFillSample = () => {
+    const suffix = deviceProfile?.deviceId?.slice(-4) || '1042';
+    if (mode === 'OFFICER') {
+      setName(`Ward Inspector #${suffix}`);
+      setIdentifier(`inspector.${ward.toLowerCase().replace(/\s+/g, '')}@bbmp.gov.in`);
     } else {
-      setName('Ananya Deshmukh');
-      setIdentifier('+91 98450 22190');
+      setName(`Bengaluru Resident #${suffix}`);
+      setIdentifier(`resident-${suffix}@blr-civic`);
     }
   };
 
@@ -156,18 +161,41 @@ export default function LoginModal() {
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-3.5">
+            {deviceProfile?.deviceId && (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-black/[0.06] bg-[#F7F7F5] px-3 py-2 text-[11px]">
+                <span className="text-[#52525B]">
+                  Device ID:{' '}
+                  <strong className="font-mono-data text-[#0A0A0A]">
+                    {deviceProfile.deviceId}
+                  </strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={handleFillSample}
+                  className="font-medium text-[#1A73E8] hover:underline"
+                >
+                  Auto-fill alias
+                </button>
+              </div>
+            )}
+
             <div>
               <label
                 htmlFor="auth-display-name"
                 className="mb-1 block text-xs font-medium text-[#52525B]"
               >
-                Display Name
+                Your Name
               </label>
               <input
                 id="auth-display-name"
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
+                placeholder={
+                  mode === 'OFFICER'
+                    ? 'Enter your officer name'
+                    : 'Enter your name or RWA handle'
+                }
                 required
                 className="w-full rounded-xl border border-black/10 bg-[#F7F7F5] px-3 py-2 text-xs text-[#0A0A0A] placeholder-[#52525B]"
               />
@@ -178,13 +206,18 @@ export default function LoginModal() {
                 htmlFor="auth-identifier"
                 className="mb-1 block text-xs font-medium text-[#52525B]"
               >
-                {mode === 'OFFICER' ? 'Official Gov Email' : 'Mobile / Voter ID'}
+                {mode === 'OFFICER' ? 'Official Gov Email' : 'Mobile or Email'}
               </label>
               <input
                 id="auth-identifier"
                 type="text"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
+                placeholder={
+                  mode === 'OFFICER'
+                    ? 'name@bbmp.gov.in'
+                    : '+91 98XXXXXXXX or email'
+                }
                 required
                 className="font-mono-data w-full rounded-xl border border-black/10 bg-[#F7F7F5] px-3 py-2 text-xs text-[#0A0A0A] placeholder-[#52525B]"
               />

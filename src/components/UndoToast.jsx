@@ -18,7 +18,7 @@ export default function UndoToast() {
           {undoToast.message}
         </div>
         {undoToast.detail && (
-          <div className="mt-0.5 text-[11px] leading-snug text-[#52525B]">
+          <div className="mt-0.5 max-h-36 overflow-y-auto break-words text-[11px] leading-snug text-[#52525B]">
             {undoToast.detail}
           </div>
         )}

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
@@ -17,27 +17,37 @@ import {
 } from 'react-leaflet';
 import {
   AlertTriangle,
-  Construction,
+  ArrowLeft,
+  Check,
   Layers,
+  LocateFixed,
   MapPin,
   Radar,
-  Truck,
+  Route,
+  Satellite,
   X,
 } from 'lucide-react';
 import {
   BENGALURU_CENTER,
   BENGALURU_DEFAULT_ZOOM,
-  useCivic,
-} from '../context/CivicContext';
+  useCivicStore,
+} from '../context/CivicStoreContext';
+import { STREET_PRESETS } from '../data/bengaluruSeed';
 import {
+  formatCoordsDisplay,
+  requestLiveGpsFix,
+  resolveLiveLocationMeta,
+  reverseGeocodeCoords,
+} from '../utils/liveLocation';
+import {
+  detectWardAndStreetFromCoords,
   formatCategoryLabel,
-  formatFleetStatus,
   formatIstTime,
   formatResolutionDuration,
+  getSpreadMarkerPositions,
 } from '../utils/spatial';
 import { tr } from '../utils/i18n';
 
-// Fix Leaflet default marker icon asset resolution in Vite production/dev builds
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
   iconRetinaUrl: markerIcon2x,
@@ -46,15 +56,18 @@ L.Icon.Default.mergeOptions({
 });
 
 function getReportColor(report) {
-  if (report.status === 'VERIFIED_CLEAN') return '#059669';
+  if (report.status === 'RESOLVED') return '#059669';
+  if (report.status === 'IN_PROGRESS') return '#1A73E8';
   if (report.status === 'REJECTED_MIXED') return '#52525B';
-  if (report.category === 'CD_DEBRIS') return '#D97706';
-  return '#DC2626';
-}
-
-function getFleetColor(status) {
-  if (status === 'ON_SCHEDULE') return '#059669';
-  if (status === 'DELAYED_BY_35M') return '#D97706';
+  if (report.category === 'OVERFLOWING_DRAIN') return '#0284C7';
+  if (report.category === 'BROKEN_STREETLIGHT') return '#CA8A04';
+  if (
+    report.category === 'CONSTRUCTION_DEBRIS' ||
+    report.category === 'CD_DEBRIS' ||
+    report.category === 'OVERFLOWING_BIN'
+  ) {
+    return '#D97706';
+  }
   return '#DC2626';
 }
 
@@ -65,16 +78,14 @@ function createReportDivIcon(report, isSelected) {
     : 'box-shadow: 0 3px 10px rgba(0,0,0,0.25);';
 
   let svgGlyph = '';
-  if (report.status === 'VERIFIED_CLEAN') {
+  if (report.status === 'RESOLVED') {
     svgGlyph = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`;
-  } else if (report.source === 'CAMERA_FLAGGED') {
+  } else if (report.source === 'BBMP_VEHICLE_LIVE_AI') {
     svgGlyph = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>`;
-  } else if (report.category === 'DUG_ROAD') {
-    svgGlyph = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18h20"/><path d="M6 18v-5l3-4h6l3 4v5"/></svg>`;
-  } else if (report.category === 'ILLEGAL_FEE') {
-    svgGlyph = `<span style="color:#FFFFFF;font-size:12px;font-weight:800;line-height:1;">₹</span>`;
-  } else if (report.category === 'CD_DEBRIS') {
-    svgGlyph = `<span style="color:#FFFFFF;font-size:11px;font-weight:800;line-height:1;">C</span>`;
+  } else if (report.category === 'WATERLOGGED_POTHOLE') {
+    svgGlyph = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><circle cx="12" cy="9" r="3"/></svg>`;
+  } else if (report.category === 'OVERFLOWING_DRAIN') {
+    svgGlyph = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v10"/><path d="m7 9 5 5 5-5"/><path d="M4 19h16"/></svg>`;
   } else {
     svgGlyph = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>`;
   }
@@ -88,63 +99,20 @@ function createReportDivIcon(report, isSelected) {
   });
 }
 
-function createTruckDivIcon(truck, isSelected, isLive) {
-  const statusColor = getFleetColor(truck.status);
-  const shortCode = truck.id.replace('KA-', '').replace('BBMP-', '');
-  const ring = isSelected
-    ? 'box-shadow: 0 0 0 3px #0052CC, 0 6px 16px rgba(0,0,0,0.28);'
-    : 'box-shadow: 0 4px 14px rgba(0,0,0,0.28);';
-  const pulseClass = isLive ? 'civic-cobalt-pulse' : '';
-
-  return L.divIcon({
-    className: 'civic-div-icon',
-    iconSize: [88, 28],
-    iconAnchor: [44, 14],
-    popupAnchor: [0, -16],
-    html: `<div style="height:28px;padding:0 9px;border-radius:9999px;background:#0A0A0A;border:2px solid #FFFFFF;color:#FFFFFF;display:inline-flex;align-items:center;gap:6px;font-size:10px;font-weight:700;font-family:monospace;white-space:nowrap;${ring}"><span class="${pulseClass}" style="width:8px;height:8px;border-radius:9999px;background:#0052CC;border:1.5px solid #FFFFFF;display:inline-block;"></span><span>${shortCode}</span><span style="width:6px;height:6px;border-radius:9999px;background:${statusColor};display:inline-block;"></span></div>`,
-  });
-}
-
 function createClusterDivIcon(cluster) {
   const isApproved = cluster.approved;
   const bg = isApproved ? '#059669' : '#D97706';
   const pulseClass = isApproved ? '' : 'civic-bin-pulse';
   const label = isApproved
-    ? `BIN_APPROVED · ${cluster.pinCount}`
-    : `BIN ZONE · ${cluster.pinCount} PINS`;
+    ? `BIN_APPROVED · ${cluster.reportCount}`
+    : `BIN_NEEDED · ${cluster.reportCount} PINS`;
 
   return L.divIcon({
     className: 'civic-div-icon',
-    iconSize: [128, 28],
-    iconAnchor: [64, 14],
+    iconSize: [134, 28],
+    iconAnchor: [67, 14],
     popupAnchor: [0, -15],
     html: `<div class="${pulseClass}" style="height:28px;padding:0 9px;border-radius:9999px;background:${bg};border:2px solid #FFFFFF;color:#FFFFFF;display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:700;font-family:monospace;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,0.24);"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>${label}</div>`,
-  });
-}
-
-function createCorridorDivIcon(corridor) {
-  const locked = Boolean(corridor.moratoriumLocked);
-  const bg = locked ? '#059669' : '#DC2626';
-  const label = locked
-    ? '6M MORATORIUM LOCKED'
-    : `${corridor.digCount}x DIG / ${corridor.windowMonths}M`;
-
-  return L.divIcon({
-    className: 'civic-div-icon',
-    iconSize: [132, 24],
-    iconAnchor: [66, 12],
-    popupAnchor: [0, -13],
-    html: `<div style="height:24px;padding:0 8px;border-radius:9999px;background:${bg};border:2px solid #FFFFFF;color:#FFFFFF;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;font-family:monospace;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,0.24);">${label}</div>`,
-  });
-}
-
-function createRouteStopDivIcon(stop) {
-  return L.divIcon({
-    className: 'civic-div-icon',
-    iconSize: [26, 26],
-    iconAnchor: [13, 13],
-    popupAnchor: [0, -13],
-    html: `<div style="width:26px;height:26px;border-radius:9999px;background:#0052CC;border:2px solid #FFFFFF;color:#FFFFFF;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;font-family:monospace;box-shadow:0 3px 10px rgba(0,82,204,0.35);">${stop.order}</div>`,
   });
 }
 
@@ -158,6 +126,36 @@ function createDraftPinIcon() {
   });
 }
 
+function isValidLatLngPair(center) {
+  if (!Array.isArray(center) || center.length < 2) return false;
+  const lat = Number(center[0]);
+  const lng = Number(center[1]);
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    Math.abs(lat) <= 90 &&
+    Math.abs(lng) <= 180
+  );
+}
+
+function isValidBoundsArray(bounds) {
+  return (
+    Array.isArray(bounds) &&
+    bounds.length >= 2 &&
+    bounds.every((point) => isValidLatLngPair(point))
+  );
+}
+
+function isMapContainerVisible(map) {
+  const container = map?.getContainer?.();
+  if (!container) return false;
+  const rect = container.getBoundingClientRect();
+  if (!rect || rect.width <= 0 || rect.height <= 0) return false;
+  map.invalidateSize({ pan: false });
+  const size = map.getSize();
+  return Boolean(size && size.x > 0 && size.y > 0);
+}
+
 function MapController({
   mapFocus,
   mapBounds,
@@ -167,6 +165,10 @@ function MapController({
   onViewportChange,
 }) {
   const map = useMap();
+  const pendingFocusRef = useRef(null);
+  const pendingBoundsRef = useRef(null);
+  const lastFocusNonceRef = useRef(0);
+  const lastBoundsNonceRef = useRef(0);
 
   useMapEvents({
     click(event) {
@@ -178,6 +180,7 @@ function MapController({
       });
     },
     moveend() {
+      if (!isMapContainerVisible(map)) return;
       const b = map.getBounds();
       onViewportChange({
         south: b.getSouth(),
@@ -187,6 +190,7 @@ function MapController({
       });
     },
     zoomend() {
+      if (!isMapContainerVisible(map)) return;
       const b = map.getBounds();
       onViewportChange({
         south: b.getSouth(),
@@ -198,32 +202,96 @@ function MapController({
   });
 
   useEffect(() => {
-    const b = map.getBounds();
-    onViewportChange({
-      south: b.getSouth(),
-      west: b.getWest(),
-      north: b.getNorth(),
-      east: b.getEast(),
-    });
+    try {
+      const b = map.getBounds();
+      onViewportChange({
+        south: b.getSouth(),
+        west: b.getWest(),
+        north: b.getNorth(),
+        east: b.getEast(),
+      });
+    } catch {
+      // Ignore initial hidden bounds read
+    }
   }, [map, onViewportChange]);
 
   useEffect(() => {
     if (!mapFocus || mapFocus.nonce === 0) return;
-    map.flyTo(mapFocus.center, mapFocus.zoom, { duration: 0.7 });
+    if (mapFocus.nonce === lastFocusNonceRef.current) return;
+    if (!isValidLatLngPair(mapFocus.center)) return;
+
+    const safeCenter = [Number(mapFocus.center[0]), Number(mapFocus.center[1])];
+    const safeZoom = Number.isFinite(Number(mapFocus.zoom)) ? Number(mapFocus.zoom) : 15;
+
+    if (!isMapContainerVisible(map)) {
+      pendingFocusRef.current = { center: safeCenter, zoom: safeZoom, nonce: mapFocus.nonce };
+      pendingBoundsRef.current = null;
+      return;
+    }
+
+    lastFocusNonceRef.current = mapFocus.nonce;
+    pendingFocusRef.current = null;
+    try {
+      map.flyTo(safeCenter, safeZoom, { duration: 0.7 });
+    } catch {
+      try {
+        map.setView(safeCenter, safeZoom, { animate: false });
+      } catch {
+        // Ignore viewport errors
+      }
+    }
   }, [map, mapFocus]);
 
   useEffect(() => {
     if (!mapBounds || mapBounds.nonce === 0) return;
-    map.fitBounds(mapBounds.bounds, {
-      padding: [48, 48],
-      maxZoom: 15,
-      animate: true,
-    });
+    if (mapBounds.nonce === lastBoundsNonceRef.current) return;
+    if (!isValidBoundsArray(mapBounds.bounds)) return;
+
+    if (!isMapContainerVisible(map)) {
+      pendingBoundsRef.current = mapBounds;
+      pendingFocusRef.current = null;
+      return;
+    }
+
+    lastBoundsNonceRef.current = mapBounds.nonce;
+    pendingBoundsRef.current = null;
+    try {
+      map.fitBounds(mapBounds.bounds, {
+        padding: [48, 48],
+        maxZoom: 15,
+        animate: true,
+      });
+    } catch {
+      // Ignore bounds error
+    }
   }, [map, mapBounds]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      map.invalidateSize();
+      if (!isMapContainerVisible(map)) return;
+      if (pendingFocusRef.current) {
+        const queued = pendingFocusRef.current;
+        pendingFocusRef.current = null;
+        lastFocusNonceRef.current = queued.nonce;
+        try {
+          map.setView(queued.center, queued.zoom, { animate: false });
+        } catch {
+          // Ignore
+        }
+      } else if (pendingBoundsRef.current) {
+        const queued = pendingBoundsRef.current;
+        pendingBoundsRef.current = null;
+        lastBoundsNonceRef.current = queued.nonce;
+        try {
+          map.fitBounds(queued.bounds, {
+            padding: [48, 48],
+            maxZoom: 15,
+            animate: false,
+          });
+        } catch {
+          // Ignore
+        }
+      }
     }, 150);
     return () => window.clearTimeout(timer);
   }, [map, mobileView]);
@@ -264,18 +332,19 @@ const MAP_STYLE_OPTIONS = [
 export default function CivicMap() {
   const {
     reports,
-    fleet,
-    roadCuts,
     wards,
-    smartBinClusters,
+    infrastructurePins,
+    workerTargetRoute,
     activeRole,
     setActiveRole,
     selectedWard,
     setSelectedWard,
     citizenDraftPin,
     setCitizenDraftPin,
+    liveUserLocation,
+    setLiveUserLocation,
+    isReportDrawerOpen,
     setIsReportDrawerOpen,
-    optimizedRoute,
     selectedEntity,
     setSelectedEntity,
     mapLayers,
@@ -283,7 +352,6 @@ export default function CivicMap() {
     mapFocus,
     focusMap,
     mapBounds,
-    liveStreamEnabled,
     mobileView,
     setMobileView,
     setMapViewportBounds,
@@ -293,10 +361,78 @@ export default function CivicMap() {
     setShowSatLabels,
     openCouncillorMailer,
     langMode,
-  } = useCivic();
+  } = useCivicStore();
 
   const [showWardFilters, setShowWardFilters] = useState(false);
   const [showLayersMenu, setShowLayersMenu] = useState(false);
+  const [gpsStatusMsg, setGpsStatusMsg] = useState(null);
+
+  const applyCitizenPin = (lat, lng, source) => {
+    const detected = detectWardAndStreetFromCoords(
+      lat,
+      lng,
+      wards,
+      STREET_PRESETS,
+    );
+    setCitizenDraftPin({
+      lat: Number(lat.toFixed(6)),
+      lng: Number(lng.toFixed(6)),
+      source,
+      ward: detected.ward,
+      wardNumber: detected.wardNumber,
+      streetName: detected.streetName,
+      matchedPresetId: detected.matchedPresetId,
+    });
+    setGpsStatusMsg(null);
+  };
+
+  const handleLocateMe = async () => {
+    setGpsStatusMsg('Locating your live GPS position...');
+    const fix = await requestLiveGpsFix();
+    if (!fix.ok) {
+      setGpsStatusMsg(
+        fix.reason === 'INSECURE_CONTEXT'
+          ? 'Live GPS needs HTTPS (or localhost) — tap map to place pin.'
+          : 'GPS unavailable — tap map to place pin.',
+      );
+      window.setTimeout(() => setGpsStatusMsg(null), 4000);
+      return;
+    }
+
+    const geocodeResult = await reverseGeocodeCoords(fix.lat, fix.lng, 2200);
+    const meta = resolveLiveLocationMeta({
+      lat: fix.lat,
+      lng: fix.lng,
+      wards,
+      streetPresets: STREET_PRESETS,
+      geocodeResult,
+    });
+
+    setLiveUserLocation({
+      lat: fix.lat,
+      lng: fix.lng,
+      accuracyMeters: fix.accuracyMeters,
+      streetName: meta.streetName,
+      ward: meta.ward,
+      updatedAtMs: fix.updatedAtMs,
+    });
+
+    if (activeRole === 'CITIZEN') {
+      setCitizenDraftPin({
+        lat: fix.lat,
+        lng: fix.lng,
+        source: 'LIVE_GPS',
+        accuracyMeters: fix.accuracyMeters,
+        ward: meta.ward,
+        wardNumber: meta.wardNumber,
+        streetName: meta.streetName,
+        matchedPresetId: meta.matchedPresetId,
+      });
+    }
+    setGpsStatusMsg(`Live GPS locked: ${meta.streetName} (±${fix.accuracyMeters}m)`);
+    window.setTimeout(() => setGpsStatusMsg(null), 3500);
+    focusMap([fix.lat, fix.lng], 16);
+  };
 
   useEffect(() => {
     if (!showLayersMenu && !showWardFilters) return undefined;
@@ -317,7 +453,6 @@ export default function CivicMap() {
     [baseMapStyle],
   );
 
-  // Google Maps pattern: preview Satellite tile when on street map, or Default street tile when in Satellite
   const layersButtonThumb =
     baseMapStyle === 'SATELLITE'
       ? MAP_STYLE_OPTIONS[0].thumbUrl
@@ -331,20 +466,17 @@ export default function CivicMap() {
     [reports, selectedWard],
   );
 
-  const visibleFleet = useMemo(
-    () =>
-      selectedWard === 'ALL'
-        ? fleet
-        : fleet.filter((f) => f.ward === selectedWard),
-    [fleet, selectedWard],
+  const spreadReportPositions = useMemo(
+    () => getSpreadMarkerPositions(visibleReports),
+    [visibleReports],
   );
 
   const visibleClusters = useMemo(
     () =>
       selectedWard === 'ALL'
-        ? smartBinClusters
-        : smartBinClusters.filter((c) => c.ward === selectedWard),
-    [smartBinClusters, selectedWard],
+        ? infrastructurePins
+        : infrastructurePins.filter((c) => c.ward === selectedWard),
+    [infrastructurePins, selectedWard],
   );
 
   const handleWardSelect = (wardName) => {
@@ -354,14 +486,12 @@ export default function CivicMap() {
       return;
     }
     const targetWard = wards.find((w) => w.wardName === wardName);
-    if (targetWard) {
-      focusMap(targetWard.center, 14);
-    }
+    if (targetWard) focusMap(targetWard.center, 14);
   };
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#F5F5F3]">
-      <div className="relative z-0 h-full min-h-dvh w-full isolate">
+      <div className="relative z-0 isolate h-full w-full lg:min-h-dvh">
         <MapContainer
           center={BENGALURU_CENTER}
           zoom={BENGALURU_DEFAULT_ZOOM}
@@ -395,575 +525,408 @@ export default function CivicMap() {
             </>
           )}
 
-        <MapController
-          mapFocus={mapFocus}
-          mapBounds={mapBounds}
-          mobileView={mobileView}
-          activeRole={activeRole}
-          onViewportChange={setMapViewportBounds}
-          onCitizenMapClick={(pin) => {
-            setCitizenDraftPin(pin);
-            setIsReportDrawerOpen(true);
-            if (window.innerWidth < 1024) {
-              setMobileView('PANEL');
-            }
-          }}
-        />
+          <MapController
+            mapFocus={mapFocus}
+            mapBounds={mapBounds}
+            mobileView={mobileView}
+            activeRole={activeRole}
+            onViewportChange={setMapViewportBounds}
+            onCitizenMapClick={(pin) => {
+              applyCitizenPin(pin.lat, pin.lng, 'MAP_CLICK');
+            }}
+          />
 
-        {/* Layer 4: Repeat Road-Digging Corridors */}
-        {mapLayers.roadCuts &&
-          roadCuts.map((corridor) => {
-            const midpoint =
-              corridor.coords[Math.floor(corridor.coords.length / 2)];
-            const isRepeatOffender =
-              corridor.digCount > 2 && corridor.windowMonths <= 12;
-            const locked = Boolean(corridor.moratoriumLocked);
-
-            return (
-              <Fragment key={corridor.id}>
-                <Polyline
-                  positions={corridor.coords}
+          {/* Infrastructure BIN_NEEDED / BIN_APPROVED Clusters (150m >=2 reports) */}
+          {mapLayers.clusters &&
+            visibleClusters.map((cluster) => (
+              <Fragment key={cluster.id}>
+                <Circle
+                  center={[cluster.lat, cluster.lng]}
+                  radius={cluster.radiusMeters}
                   pathOptions={{
-                    color: '#FFFFFF',
-                    weight: 10,
-                    opacity: 0.85,
-                  }}
-                />
-                <Polyline
-                  positions={corridor.coords}
-                  pathOptions={{
-                    color: locked
-                      ? '#059669'
-                      : isRepeatOffender
-                        ? '#DC2626'
-                        : '#D97706',
-                    weight: 5,
-                    dashArray: locked ? '6 6' : '10 8',
-                    opacity: 0.95,
-                  }}
-                  eventHandlers={{
-                    click: () =>
-                      setSelectedEntity({ type: 'roadCut', id: corridor.id }),
+                    color: cluster.approved ? '#059669' : '#D97706',
+                    weight: 2,
+                    dashArray: cluster.approved ? undefined : '6 5',
+                    fillColor: cluster.approved ? '#059669' : '#D97706',
+                    fillOpacity: 0.12,
                   }}
                 />
                 <Marker
-                  position={midpoint}
-                  icon={createCorridorDivIcon(corridor)}
+                  position={[cluster.lat, cluster.lng]}
+                  icon={createClusterDivIcon(cluster)}
                   eventHandlers={{
                     click: () =>
-                      setSelectedEntity({ type: 'roadCut', id: corridor.id }),
+                      setSelectedEntity({ type: 'cluster', id: cluster.id }),
                   }}
                 >
                   <Popup
-                  className="civic-popup"
-                  autoPanPaddingTopLeft={[16, 110]}
-                  autoPanPaddingBottomRight={[16, 140]}
-                >
+                    className="civic-popup"
+                    autoPanPaddingTopLeft={[16, 110]}
+                    autoPanPaddingBottomRight={[16, 140]}
+                  >
                     <div className="p-3 text-xs text-[#0A0A0A]">
                       <div className="mb-1 flex items-center justify-between gap-2">
                         <span
                           className={`font-mono-data rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${
-                            locked
+                            cluster.approved
                               ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                              : 'border-rose-200 bg-rose-50 text-rose-800'
+                              : 'border-amber-200 bg-amber-50 text-amber-800'
                           }`}
                         >
-                          {locked
-                            ? '6M MORATORIUM ENFORCED'
-                            : 'REPEAT DIG CORRIDOR'}
+                          {cluster.status} · 150M
                         </span>
                         <span className="font-mono-data text-[10px] text-[#52525B]">
-                          Ward {corridor.wardNumber}
+                          {cluster.reportCount} Reports
                         </span>
                       </div>
                       <div className="font-semibold text-[#0A0A0A]">
-                        {corridor.corridorName}
+                        {cluster.address}
                       </div>
-                      <div
-                        className={`mt-1 text-[11px] font-medium ${
-                          locked ? 'text-[#059669]' : 'text-[#DC2626]'
-                        }`}
-                      >
-                        Dug {corridor.digCount} times in {corridor.windowMonths}{' '}
-                        months ·{' '}
-                        {locked
-                          ? 'Permits frozen pending shared ducting'
-                          : 'Moratorium Breach'}
+                      <div className="mt-1 text-[11px] text-[#52525B]">
+                        Ward {cluster.wardNumber} · {cluster.ward}
                       </div>
-                      <ul className="mt-2 space-y-1 border-t border-black/[0.06] pt-2">
-                        {corridor.events.map((ev) => (
-                          <li
-                            key={ev.permitId}
-                            className="flex items-center justify-between gap-2 text-[11px]"
-                          >
-                            <span className="text-[#0A0A0A]">{ev.agency}</span>
-                            <span className="font-mono-data text-[#52525B]">
-                              {ev.date}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
+                      <div className="mt-2 rounded-lg border border-black/[0.06] bg-[#F7F7F5] px-2.5 py-1.5 text-[11px] font-medium text-[#059669]">
+                        Required: {cluster.requiredCapacity}
+                      </div>
                     </div>
                   </Popup>
                 </Marker>
               </Fragment>
-            );
-          })}
+            ))}
 
-        {/* Layer 3: Smart Bin Clusters (DBSCAN 150m) */}
-        {mapLayers.clusters &&
-          visibleClusters.map((cluster) => (
-            <Fragment key={cluster.id}>
-              <Circle
-                center={[cluster.lat, cluster.lng]}
-                radius={cluster.radiusMeters}
+          {/* Live Worker GPS -> Nearest Unresolved Report Polyline */}
+          {mapLayers.workerRoute && workerTargetRoute && (
+            <Fragment>
+              <Polyline
+                positions={[workerTargetRoute.from, workerTargetRoute.to]}
+                pathOptions={{ color: '#FFFFFF', weight: 7, opacity: 0.85 }}
+              />
+              <Polyline
+                positions={[workerTargetRoute.from, workerTargetRoute.to]}
                 pathOptions={{
-                  color: cluster.approved ? '#059669' : '#D97706',
-                  weight: 2,
-                  dashArray: cluster.approved ? undefined : '6 5',
-                  fillColor: cluster.approved ? '#059669' : '#D97706',
-                  fillOpacity: 0.12,
+                  color: '#1A73E8',
+                  weight: 4,
+                  dashArray: '8 6',
+                  opacity: 0.95,
                 }}
               />
-              <Marker
-                position={[cluster.lat, cluster.lng]}
-                icon={createClusterDivIcon(cluster)}
-                eventHandlers={{
-                  click: () =>
-                    setSelectedEntity({ type: 'cluster', id: cluster.id }),
+              <CircleMarker
+                center={workerTargetRoute.to}
+                radius={16}
+                pathOptions={{
+                  color: '#1A73E8',
+                  weight: 2.5,
+                  fillColor: '#1A73E8',
+                  fillOpacity: 0.14,
                 }}
-              >
-                <Popup
-                  className="civic-popup"
-                  autoPanPaddingTopLeft={[16, 110]}
-                  autoPanPaddingBottomRight={[16, 140]}
-                >
-                  <div className="p-3 text-xs text-[#0A0A0A]">
-                    <div className="mb-1 flex items-center justify-between gap-2">
-                      <span
-                        className={`font-mono-data rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${
-                          cluster.approved
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                            : 'border-amber-200 bg-amber-50 text-amber-800'
-                        }`}
-                      >
-                        {cluster.approved
-                          ? 'BIN_APPROVED · 150M'
-                          : 'RECOMMENDED BIN ZONE · 150M'}
-                      </span>
-                      <span className="font-mono-data text-[10px] text-[#52525B]">
-                        {cluster.pinCount} Pins
-                      </span>
-                    </div>
-                    <div className="font-semibold text-[#0A0A0A]">
-                      {cluster.anchorStreet}
-                    </div>
-                    <div className="mt-1 text-[11px] text-[#52525B]">
-                      Ward {cluster.wardNumber} · {cluster.ward} ·{' '}
-                      <span className="font-mono-data font-semibold text-[#D97706]">
-                        {cluster.overflowCount30d} overflows / 30d
-                      </span>
-                    </div>
-                    <div className="mt-2 rounded-lg border border-black/[0.06] bg-[#F7F7F5] px-2.5 py-1.5 text-[11px] font-medium text-[#059669]">
-                      {cluster.recommendation}
-                    </div>
-                  </div>
-                </Popup>
-              </Marker>
+              />
             </Fragment>
-          ))}
+          )}
 
-        {/* Layer 2: Live Trucks & Milestones */}
-        {mapLayers.fleet &&
-          visibleFleet.map((truck) => {
-            const color = getFleetColor(truck.status);
-            const currentPos =
-              truck.routeCoords[truck.currentIndex] || truck.routeCoords[0];
-            const isSelected =
-              selectedEntity?.type === 'truck' &&
-              selectedEntity?.id === truck.id;
+          {/* Citizen & Vehicle AI Reports */}
+          {mapLayers.reports &&
+            visibleReports.map((report) => {
+              const isSelected =
+                selectedEntity?.type === 'report' &&
+                selectedEntity?.id === report.id;
 
-            return (
-              <Fragment key={truck.id}>
-                <Polyline
-                  positions={truck.routeCoords}
-                  pathOptions={{
-                    color: '#0A0A0A',
-                    weight: 2.5,
-                    opacity: 0.25,
-                  }}
-                />
-                {truck.routeCoords.map((coord, idx) => {
-                  const isVisited =
-                    Array.isArray(truck.visitedIndices) &&
-                    truck.visitedIndices.includes(idx);
-                  if (idx === truck.currentIndex) return null;
-                  return (
-                    <CircleMarker
-                      key={`${truck.id}-wp-${idx}`}
-                      center={coord}
-                      radius={isVisited ? 5 : 3}
-                      pathOptions={{
-                        color: '#FFFFFF',
-                        fillColor: isVisited ? '#059669' : color,
-                        fillOpacity: isVisited ? 1 : 0.55,
-                        weight: 1.5,
-                      }}
-                    >
-                      {isVisited && (
-                        <Popup
-                  className="civic-popup"
-                  autoPanPaddingTopLeft={[16, 110]}
-                  autoPanPaddingBottomRight={[16, 140]}
-                >
-                          <div className="p-2.5 text-[11px] text-[#0A0A0A]">
-                            <div className="font-mono-data font-semibold text-[#059669]">
-                              DAILY PICKUP MILESTONE
-                            </div>
-                            <div className="text-[#52525B]">
-                              {truck.id} · Waypoint #{idx + 1} verified
-                            </div>
-                          </div>
-                        </Popup>
-                      )}
-                    </CircleMarker>
-                  );
-                })}
+              const badgeClass =
+                report.status === 'RESOLVED'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                  : report.status === 'IN_PROGRESS'
+                    ? 'border-blue-200 bg-blue-50 text-blue-800'
+                    : 'border-rose-200 bg-rose-50 text-rose-800';
+
+              const displayCoords =
+                spreadReportPositions.get(report.id) || [report.lat, report.lng];
+
+              return (
                 <Marker
-                  position={currentPos}
-                  icon={createTruckDivIcon(
-                    truck,
-                    isSelected,
-                    liveStreamEnabled,
-                  )}
+                  key={report.id}
+                  position={displayCoords}
+                  icon={createReportDivIcon(report, isSelected)}
                   eventHandlers={{
                     click: () =>
-                      setSelectedEntity({ type: 'truck', id: truck.id }),
+                      setSelectedEntity({ type: 'report', id: report.id }),
                   }}
                 >
                   <Popup
-                  className="civic-popup"
-                  autoPanPaddingTopLeft={[16, 110]}
-                  autoPanPaddingBottomRight={[16, 140]}
-                >
+                    className="civic-popup"
+                    autoPanPaddingTopLeft={[16, 110]}
+                    autoPanPaddingBottomRight={[16, 140]}
+                  >
                     <div className="p-3 text-xs text-[#0A0A0A]">
                       <div className="mb-1 flex items-center justify-between gap-2">
-                        <span className="font-mono-data font-semibold text-[#0A0A0A]">
-                          {truck.id}
+                        <span className="font-mono-data text-[11px] font-semibold text-[#0A0A0A]">
+                          {report.id}
                         </span>
                         <span
-                          className={`font-mono-data rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${
-                            truck.status === 'ON_SCHEDULE'
-                              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                              : truck.status === 'DELAYED_BY_35M'
-                                ? 'border-amber-200 bg-amber-50 text-amber-800'
-                                : 'border-rose-200 bg-rose-50 text-rose-800'
-                          }`}
+                          className={`font-mono-data rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${badgeClass}`}
                         >
-                          {formatFleetStatus(truck.status)}
+                          {report.status}
                         </span>
                       </div>
-                      <div className="text-[11px] text-[#52525B]">
-                        {truck.routeName}
+                      <div className="font-semibold text-[#0A0A0A]">
+                        {report.address}
                       </div>
-                      <div className="mt-1.5 grid grid-cols-2 gap-2 border-t border-black/[0.06] pt-2 text-[11px]">
-                        <div>
-                          <div className="text-[#52525B]">Driver</div>
-                          <div className="font-medium text-[#0A0A0A]">
-                            {truck.driverName}
-                          </div>
-                        </div>
-                        <div>
-                          <div className="text-[#52525B]">GPS Pings</div>
-                          <div className="font-mono-data font-semibold text-[#0A0A0A]">
-                            {truck.gpsVerifiedPings}/{truck.targetPings}
-                          </div>
-                        </div>
+                      <div className="mt-0.5 text-[11px] text-[#52525B]">
+                        Ward {report.wardNumber} · {report.ward} ·{' '}
+                        {formatCategoryLabel(report.category)}
                       </div>
-                      <div className="mt-1.5 text-[10px] text-[#52525B]">
-                        Last ping:{' '}
-                        <span className="font-mono-data text-[#0A0A0A]">
-                          {formatIstTime(truck.lastPingAt)} IST
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono-data rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold text-amber-800">
+                          {report.severity}
+                        </span>
+                        {report.source === 'BBMP_VEHICLE_LIVE_AI' && (
+                          <span className="font-mono-data rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-800">
+                            VEHICLE LIVE AI
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-2 flex items-center justify-between border-t border-black/[0.06] pt-2 text-[11px]">
+                        <span className="font-mono-data text-[#52525B]">
+                          {report.confirmations}x confirmed
+                        </span>
+                        <span className="font-mono-data text-[#52525B]">
+                          {formatIstTime(report.timestamp)}
                         </span>
                       </div>
-                      {truck.missedStreets.length > 0 && (
-                        <div className="mt-2 rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-medium text-rose-800">
-                          Missed: {truck.missedStreets.join(', ')}
+                      {report.status === 'OPEN' && (
+                        <button
+                          type="button"
+                          onClick={() => openCouncillorMailer({ reportId: report.id })}
+                          className="mt-2 inline-flex w-full items-center justify-center gap-1 rounded-full bg-[#1A73E8] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#1557B0]"
+                        >
+                          Mail Councillor
+                        </button>
+                      )}
+                      {report.photoUrl && report.status !== 'RESOLVED' && (
+                        <div className="mt-2 border-t border-black/[0.06] pt-2">
+                          <img
+                            src={report.photoUrl}
+                            alt={`Evidence at ${report.address}`}
+                            className="h-28 w-full rounded-lg border border-black/10 object-cover"
+                          />
                         </div>
                       )}
+                      {report.status === 'RESOLVED' &&
+                        report.photoUrl &&
+                        report.afterPhoto && (
+                          <div className="mt-2 space-y-1.5 border-t border-black/[0.06] pt-2">
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <div>
+                                <div className="font-mono-data mb-0.5 text-[9px] font-semibold text-[#DC2626]">
+                                  BEFORE
+                                </div>
+                                <img
+                                  src={report.photoUrl}
+                                  alt="Before cleanup"
+                                  className="h-14 w-full rounded-md border border-black/10 object-cover"
+                                />
+                              </div>
+                              <div>
+                                <div className="font-mono-data mb-0.5 text-[9px] font-semibold text-[#059669]">
+                                  AFTER
+                                </div>
+                                <img
+                                  src={report.afterPhoto}
+                                  alt="After cleanup"
+                                  className="h-14 w-full rounded-md border border-black/10 object-cover"
+                                />
+                              </div>
+                            </div>
+                            <div className="flex items-center justify-between text-[10px]">
+                              <span className="font-mono-data font-semibold text-[#059669]">
+                                Resolved in{' '}
+                                {formatResolutionDuration(
+                                  report.timestamp,
+                                  report.resolvedAt,
+                                )}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveRole('AUDIT');
+                                  setSelectedWard('ALL');
+                                  setSelectedEntity({ type: 'report', id: report.id });
+                                  setMobileView('PANEL');
+                                }}
+                                className="font-semibold text-[#0052CC] underline"
+                              >
+                                Audit Slider
+                              </button>
+                            </div>
+                          </div>
+                        )}
                     </div>
                   </Popup>
                 </Marker>
-              </Fragment>
-            );
-          })}
+              );
+            })}
 
-        {/* Layer 1: Citizen & Audit Reports */}
-        {mapLayers.reports &&
-          visibleReports.map((report) => {
-            const isSelected =
-              selectedEntity?.type === 'report' &&
-              selectedEntity?.id === report.id;
-
-            const badgeClass =
-              report.status === 'VERIFIED_CLEAN'
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                : report.status === 'REJECTED_MIXED'
-                  ? 'border-black/10 bg-[#F7F7F5] text-[#52525B]'
-                  : report.category === 'CD_DEBRIS'
-                    ? 'border-amber-200 bg-amber-50 text-amber-800'
-                    : 'border-rose-200 bg-rose-50 text-rose-800';
-
-            return (
-              <Marker
-                key={report.id}
-                position={[report.lat, report.lng]}
-                icon={createReportDivIcon(report, isSelected)}
-                eventHandlers={{
-                  click: () =>
-                    setSelectedEntity({ type: 'report', id: report.id }),
+          {/* Live User / Worker GPS Blue Dot */}
+          {liveUserLocation && (
+            <Fragment>
+              <Circle
+                center={[liveUserLocation.lat, liveUserLocation.lng]}
+                radius={Math.min(180, Math.max(15, liveUserLocation.accuracyMeters || 20))}
+                pathOptions={{
+                  color: '#1A73E8',
+                  weight: 1.5,
+                  fillColor: '#1A73E8',
+                  fillOpacity: 0.14,
+                }}
+              />
+              <CircleMarker
+                center={[liveUserLocation.lat, liveUserLocation.lng]}
+                radius={7}
+                pathOptions={{
+                  color: '#FFFFFF',
+                  weight: 2.5,
+                  fillColor: '#1A73E8',
+                  fillOpacity: 1,
                 }}
               >
-                <Popup
-                  className="civic-popup"
-                  autoPanPaddingTopLeft={[16, 110]}
-                  autoPanPaddingBottomRight={[16, 140]}
-                >
-                  <div className="p-3 text-xs text-[#0A0A0A]">
-                    <div className="mb-1 flex items-center justify-between gap-2">
-                      <span className="font-mono-data text-[11px] font-semibold text-[#0A0A0A]">
-                        {report.id}
-                      </span>
-                      <span
-                        className={`font-mono-data rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${badgeClass}`}
-                      >
-                        {report.status}
-                      </span>
+                <Popup className="civic-popup">
+                  <div className="p-2.5 text-xs text-[#0A0A0A]">
+                    <div className="font-mono-data text-[10px] font-semibold text-[#1A73E8]">
+                      LIVE GPS (±{liveUserLocation.accuracyMeters || 12}m)
                     </div>
-                    <div className="font-semibold text-[#0A0A0A]">
-                      {report.streetName}
-                    </div>
-                    <div className="mt-0.5 text-[11px] text-[#52525B]">
-                      Ward {report.wardNumber} · {report.ward} ·{' '}
-                      {formatCategoryLabel(report.category)}
-                    </div>
-                    {report.source === 'CAMERA_FLAGGED' && (
-                      <div className="font-mono-data mt-1 inline-block rounded-md border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-800">
-                        EDGE CAMERA FLAGGED · DPDP BLURRED
-                      </div>
-                    )}
-                    {report.sealedEvidence && (
-                      <div
-                        className={`font-mono-data mt-1 inline-block rounded-md border px-1.5 py-0.5 text-[9px] font-semibold ${
-                          (report.upvotes || 1) >= 2
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                            : 'border-amber-200 bg-amber-50 text-amber-800'
-                        }`}
-                      >
-                        {(report.upvotes || 1) >= 2
-                          ? 'UNSEALED WARD EVIDENCE (2+ SIGNALS)'
-                          : 'SEALED EVIDENCE PACKET (OPENS AT 2 SIGNALS)'}
-                      </div>
-                    )}
-                    <div className="mt-2 flex items-center justify-between border-t border-black/[0.06] pt-2 text-[11px]">
-                      <span className="font-mono-data text-[#52525B]">
-                        {report.upvotes} upvotes · {report.agency}
-                      </span>
-                      <span className="font-mono-data font-semibold text-[#D97706]">
-                        {report.slaHoursRemaining > 0
-                          ? `SLA ${report.slaHoursRemaining}h`
-                          : 'CLOSED'}
-                      </span>
-                    </div>
-                    {(report.escalatedToCouncillorCount || 0) > 0 && (
-                      <div className="mt-1.5">
-                        <span className="font-mono-data inline-block rounded-full bg-[#E8F0FE] px-2 py-0.5 text-[10px] font-semibold text-[#1967D2]">
-                          Escalated to Councillor ({report.escalatedToCouncillorCount})
-                        </span>
-                      </div>
-                    )}
-                    {report.status === 'OPEN' && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openCouncillorMailer({ reportId: report.id })
-                        }
-                        className="mt-2 inline-flex w-full items-center justify-center gap-1 rounded-full bg-[#1A73E8] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#1557B0]"
-                      >
-                        Mail Councillor
-                      </button>
-                    )}
-                    {report.status === 'VERIFIED_CLEAN' &&
-                      report.beforePhoto &&
-                      report.afterPhoto && (
-                        <div className="mt-2 space-y-1.5 border-t border-black/[0.06] pt-2">
-                          <div className="grid grid-cols-2 gap-1.5">
-                            <div>
-                              <div className="font-mono-data mb-0.5 text-[9px] font-semibold text-[#DC2626]">
-                                BEFORE
-                              </div>
-                              <img
-                                src={report.beforePhoto}
-                                alt="Before cleanup"
-                                className="h-14 w-full rounded-md border border-black/10 object-cover"
-                              />
-                            </div>
-                            <div>
-                              <div className="font-mono-data mb-0.5 text-[9px] font-semibold text-[#059669]">
-                                AFTER
-                              </div>
-                              <img
-                                src={report.afterPhoto}
-                                alt="After cleanup"
-                                className="h-14 w-full rounded-md border border-black/10 object-cover"
-                              />
-                            </div>
-                          </div>
-                          <div className="flex items-center justify-between text-[10px]">
-                            <span className="font-mono-data font-semibold text-[#059669]">
-                              Resolved in{' '}
-                              {formatResolutionDuration(
-                                report.createdAt,
-                                report.resolvedAt,
-                              )}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setActiveRole('AUDIT');
-                                setSelectedWard('ALL');
-                                setSelectedEntity({
-                                  type: 'report',
-                                  id: report.id,
-                                });
-                                setMobileView('PANEL');
-                              }}
-                              className="font-semibold text-[#0052CC] underline hover:text-[#0A0A0A]"
-                            >
-                              Audit Slider
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                  </div>
-                </Popup>
-              </Marker>
-            );
-          })}
-
-        {/* Optimized Shortest Fleet Route (#0052CC Civic Cobalt) */}
-        {optimizedRoute && (
-          <Fragment>
-            <Polyline
-              positions={optimizedRoute.coords}
-              pathOptions={{
-                color: '#FFFFFF',
-                weight: 7,
-                opacity: 0.8,
-              }}
-            />
-            <Polyline
-              positions={optimizedRoute.coords}
-              pathOptions={{
-                color: '#0052CC',
-                weight: 4,
-                dashArray: '8 6',
-                opacity: 0.95,
-              }}
-            />
-            {optimizedRoute.stops.map((stop) => (
-              <Marker
-                key={`opt-stop-${stop.id}-${stop.order}`}
-                position={[stop.lat, stop.lng]}
-                icon={createRouteStopDivIcon(stop)}
-              >
-                <Popup
-                  className="civic-popup"
-                  autoPanPaddingTopLeft={[16, 110]}
-                  autoPanPaddingBottomRight={[16, 140]}
-                >
-                  <div className="p-3 text-xs text-[#0A0A0A]">
-                    <div className="font-mono-data text-[10px] font-semibold text-[#0052CC]">
-                      STOP #{stop.order} · {optimizedRoute.truckId}
-                    </div>
-                    <div className="mt-0.5 font-semibold text-[#0A0A0A]">
-                      {stop.label}
-                    </div>
-                    <div className="font-mono-data mt-1 text-[11px] text-[#52525B]">
-                      Leg: {stop.legKm} km · {stop.kind}
+                    <div className="font-mono-data mt-0.5 text-[10px] text-[#52525B]">
+                      {formatCoordsDisplay(liveUserLocation.lat, liveUserLocation.lng, 5)}
                     </div>
                   </div>
                 </Popup>
-              </Marker>
-            ))}
-          </Fragment>
-        )}
+              </CircleMarker>
+            </Fragment>
+          )}
 
-        {/* Citizen Draft Report Pin (Click-to-Pin) */}
-        {activeRole === 'CITIZEN' && citizenDraftPin && (
-          <Marker
-            position={[citizenDraftPin.lat, citizenDraftPin.lng]}
-            icon={createDraftPinIcon()}
-          >
-            <Popup
-                  className="civic-popup"
-                  autoPanPaddingTopLeft={[16, 110]}
-                  autoPanPaddingBottomRight={[16, 140]}
-                >
-              <div className="p-3 text-xs text-[#0A0A0A]">
-                <div className="font-mono-data text-[10px] font-semibold text-[#059669]">
-                  DRAFT CITIZEN PIN
+          {/* Citizen Draft Report Pin */}
+          {activeRole === 'CITIZEN' && citizenDraftPin && (
+            <Marker
+              position={[citizenDraftPin.lat, citizenDraftPin.lng]}
+              icon={createDraftPinIcon()}
+              draggable
+              eventHandlers={{
+                dragend: (event) => {
+                  const ll = event.target.getLatLng();
+                  applyCitizenPin(ll.lat, ll.lng, 'PIN_DRAG');
+                },
+              }}
+            >
+              <Popup className="civic-popup">
+                <div className="p-3 text-xs text-[#0A0A0A]">
+                  <div className="font-mono-data text-[10px] font-semibold text-[#059669]">
+                    DRAFT PIN · W{citizenDraftPin.wardNumber || 'LIVE'}
+                  </div>
+                  <div className="mt-0.5 font-semibold">
+                    {citizenDraftPin.streetName || 'Selected Map Spot'}
+                  </div>
+                  <div className="font-mono-data mt-1 text-[#52525B]">
+                    {citizenDraftPin.lat.toFixed(5)}, {citizenDraftPin.lng.toFixed(5)}
+                  </div>
                 </div>
-                <div className="font-mono-data mt-1 text-[#0A0A0A]">
-                  {citizenDraftPin.lat.toFixed(5)},{' '}
-                  {citizenDraftPin.lng.toFixed(5)}
-                </div>
-                <div className="mt-1 text-[11px] text-[#52525B]">
-                  Source:{' '}
-                  {citizenDraftPin.source === 'MAP_CLICK'
-                    ? 'Map Click'
-                    : citizenDraftPin.source === 'LIVE_CAMERA'
-                      ? 'Live Camera GPS'
-                      : citizenDraftPin.source === 'MAP_LOCKED'
-                        ? 'Map-Locked GPS'
-                        : 'Street Pin'}
-                </div>
-              </div>
-            </Popup>
-          </Marker>
-        )}
-      </MapContainer>
+              </Popup>
+            </Marker>
+          )}
+        </MapContainer>
       </div>
 
-      {/* Citizen Map Click Cue below floating map pills */}
-      {activeRole === 'CITIZEN' && (
-        <div className="pointer-events-none absolute top-[106px] left-[424px] z-20 hidden items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-[11px] font-medium text-[#202124] shadow-[0_1px_3px_rgba(60,64,67,0.3)] lg:inline-flex 2xl:top-[62px]">
-          <MapPin className="h-3.5 w-3.5 text-[#188038]" aria-hidden="true" />
-          <span>
-            {citizenDraftPin
-              ? `Pinned ${citizenDraftPin.lat.toFixed(4)}, ${citizenDraftPin.lng.toFixed(4)}`
-              : tr('map_clickCue', langMode)}
-          </span>
+      {mobileView === 'MAP' && (
+        <button
+          type="button"
+          onClick={() => setMobileView('PANEL')}
+          className="pointer-events-auto fixed top-[68px] right-3 z-20 inline-flex items-center gap-1.5 rounded-full bg-[#0F172A] px-3.5 py-2 text-xs font-semibold text-white shadow-md lg:hidden"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{tr('nav_backToFeed', langMode)}</span>
+        </button>
+      )}
+
+      {/* Citizen Map Click Cue & Draft Confirmation */}
+      {activeRole === 'CITIZEN' && !isReportDrawerOpen && (
+        <div
+          className={`pointer-events-none fixed top-[68px] right-[140px] left-3 z-20 flex flex-col items-start gap-2 lg:top-[106px] lg:right-auto lg:left-[424px] 2xl:top-[62px] ${
+            mobileView === 'PANEL' ? 'hidden lg:flex' : 'flex'
+          }`}
+        >
+          {citizenDraftPin ? (
+            <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-2 rounded-2xl border border-emerald-200 bg-white/95 px-3 py-2 text-xs text-[#0A0A0A] shadow-lg backdrop-blur-md">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <MapPin className="h-4 w-4 shrink-0 text-[#059669]" aria-hidden="true" />
+                <div className="min-w-0">
+                  <div className="truncate font-semibold">
+                    {citizenDraftPin.streetName} · W{citizenDraftPin.wardNumber}
+                  </div>
+                  <div className="font-mono-data text-[10px] text-[#52525B]">
+                    {citizenDraftPin.lat.toFixed(4)}, {citizenDraftPin.lng.toFixed(4)}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsReportDrawerOpen(true);
+                    if (window.innerWidth < 1024) setMobileView('PANEL');
+                  }}
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[#1A73E8] px-3 py-1.5 text-xs font-semibold text-white"
+                >
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Report Here</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCitizenDraftPin(null)}
+                  aria-label="Clear dropped map pin"
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-black/15 bg-white text-[#52525B]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1.5 text-[11px] font-medium text-[#202124] shadow-sm backdrop-blur-md">
+              <MapPin className="h-3.5 w-3.5 text-[#188038]" aria-hidden="true" />
+              <span>{tr('map_clickCue', langMode)}</span>
+            </div>
+          )}
+
+          {gpsStatusMsg && (
+            <div className="pointer-events-auto rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[11px] font-medium text-[#92400E]">
+              {gpsStatusMsg}
+            </div>
+          )}
         </div>
       )}
 
-      {/* Google Maps-Style Bottom-Left Layers Thumbnail + Civic Layer Pills */}
+      {/* GPS Locate Me Button */}
+      <button
+        type="button"
+        onClick={handleLocateMe}
+        title="Pin my current GPS location"
+        aria-label="Pin my current GPS location"
+        className={`pointer-events-auto fixed right-2.5 bottom-[152px] z-20 flex h-9 w-9 items-center justify-center rounded-xl border border-black/15 bg-white text-[#1A73E8] shadow-md hover:bg-[#F8F9FA] lg:bottom-24 ${
+          mobileView === 'PANEL' ? 'hidden lg:flex' : 'flex'
+        }`}
+      >
+        <LocateFixed className="h-4 w-4" aria-hidden="true" />
+      </button>
+
+      {/* Layers & Overlay Controls */}
       <div
-        className={`pointer-events-auto fixed bottom-10 left-3 z-20 max-w-[calc(100vw-68px)] flex-col gap-2 sm:bottom-6 sm:left-4 lg:bottom-4 lg:left-[424px] lg:flex lg:max-w-[calc(100vw-490px)] ${
+        className={`pointer-events-auto fixed bottom-[74px] left-3 z-20 max-w-[calc(100vw-68px)] flex-col gap-2 lg:bottom-4 lg:left-[424px] lg:flex lg:max-w-[calc(100vw-490px)] ${
           mobileView === 'PANEL' ? 'hidden' : 'flex'
         }`}
       >
-        {/* Google Maps "Map Type & Civic Details" Popover */}
         {showLayersMenu && (
           <div
             role="dialog"
             aria-label="Map type and layers selector"
-            className="w-[276px] max-w-[calc(100vw-72px)] rounded-2xl border border-[#DADCE0] bg-white p-3.5 text-[#202124] shadow-[0_6px_24px_rgba(60,64,67,0.28)] sm:w-[304px]"
+            className="w-[276px] max-w-[calc(100vw-72px)] rounded-2xl border border-[#DADCE0] bg-white p-3.5 text-[#202124] shadow-xl sm:w-[304px]"
           >
             <div className="mb-2.5 flex items-center justify-between">
-              <span className="text-xs font-medium text-[#202124]">
-                {tr('map_type', langMode)}
-              </span>
+              <span className="text-xs font-medium">{tr('map_type', langMode)}</span>
               <button
                 type="button"
                 onClick={() => setShowLayersMenu(false)}
@@ -977,12 +940,6 @@ export default function CivicMap() {
             <div className="grid grid-cols-3 gap-2">
               {MAP_STYLE_OPTIONS.map((opt) => {
                 const active = baseMapStyle === opt.id;
-                const styleLabel =
-                  opt.id === 'DEFAULT'
-                    ? tr('map_default', langMode)
-                    : opt.id === 'SATELLITE'
-                      ? tr('map_satellite', langMode)
-                      : tr('map_streets', langMode);
                 return (
                   <button
                     key={opt.id}
@@ -992,25 +949,14 @@ export default function CivicMap() {
                     className="flex flex-col items-center gap-1 text-center"
                   >
                     <div
-                      className={`h-14 w-full overflow-hidden rounded-xl border-2 transition-all ${
-                        active
-                          ? 'border-[#1A73E8] ring-2 ring-[#1A73E8]/25'
-                          : 'border-[#DADCE0] hover:border-[#80868B]'
+                      className={`h-14 w-full overflow-hidden rounded-xl border-2 ${
+                        active ? 'border-[#1A73E8] ring-2 ring-[#1A73E8]/25' : 'border-[#DADCE0]'
                       }`}
                     >
-                      <img
-                        src={opt.thumbUrl}
-                        alt=""
-                        aria-hidden="true"
-                        className="h-full w-full object-cover"
-                      />
+                      <img src={opt.thumbUrl} alt="" className="h-full w-full object-cover" />
                     </div>
-                    <span
-                      className={`text-[11px] font-medium ${
-                        active ? 'text-[#1A73E8]' : 'text-[#3C4043]'
-                      }`}
-                    >
-                      {styleLabel}
+                    <span className={`text-[11px] font-medium ${active ? 'text-[#1A73E8]' : 'text-[#3C4043]'}`}>
+                      {opt.label}
                     </span>
                   </button>
                 );
@@ -1018,65 +964,26 @@ export default function CivicMap() {
             </div>
 
             {baseMapStyle === 'SATELLITE' && (
-              <label className="mt-2.5 flex cursor-pointer items-center gap-2 border-t border-[#E8EAED] pt-2.5 text-xs text-[#3C4043]">
+              <label className="mt-2.5 flex cursor-pointer items-center gap-2 border-t border-[#E8EAED] pt-2.5 text-xs">
                 <input
                   type="checkbox"
                   checked={showSatLabels}
                   onChange={(e) => setShowSatLabels(e.target.checked)}
-                  className="h-4 w-4 rounded border-[#DADCE0] accent-[#1A73E8]"
+                  className="h-4 w-4 rounded accent-[#1A73E8]"
                 />
                 <span>{tr('map_satLabels', langMode)}</span>
               </label>
             )}
-
-            <div className="mt-2.5 border-t border-[#E8EAED] pt-2.5">
-              <div className="mb-1.5 text-[11px] font-medium text-[#70757A]">
-                {tr('map_overlays', langMode)}
-              </div>
-              <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-                {[
-                  { key: 'reports', label: tr('map_reports', langMode), color: '#D93025' },
-                  { key: 'fleet', label: tr('map_trucks', langMode), color: '#188038' },
-                  { key: 'clusters', label: tr('map_bins', langMode), color: '#92400E' },
-                  { key: 'roadCuts', label: tr('map_roadCuts', langMode), color: '#D93025' },
-                ].map((ov) => {
-                  const enabled = Boolean(mapLayers[ov.key]);
-                  return (
-                    <button
-                      key={ov.key}
-                      type="button"
-                      onClick={() => toggleMapLayer(ov.key)}
-                      className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-left font-medium transition-colors ${
-                        enabled
-                          ? 'border-[#D2E3FC] bg-[#E8F0FE]/70 text-[#1967D2]'
-                          : 'border-[#E8EAED] bg-[#F8F9FA] text-[#70757A]'
-                      }`}
-                    >
-                      <span
-                        className="h-2 w-2 shrink-0 rounded-full"
-                        style={{
-                          backgroundColor: enabled ? ov.color : '#9AA0A6',
-                        }}
-                      />
-                      <span className="truncate">{ov.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
           </div>
         )}
 
-        {/* Optional Ward Filter Popover Strip */}
         {showWardFilters && (
-          <div className="flex flex-wrap items-center gap-1 rounded-2xl border border-[#DADCE0] bg-white p-1.5 shadow-[0_2px_10px_rgba(60,64,67,0.22)]">
+          <div className="flex flex-wrap items-center gap-1 rounded-2xl border border-[#DADCE0] bg-white p-1.5 shadow-md">
             <button
               type="button"
               onClick={() => handleWardSelect('ALL')}
-              className={`rounded-full px-3 py-1 text-[11px] font-medium transition-colors ${
-                selectedWard === 'ALL'
-                  ? 'bg-[#1A73E8] text-white'
-                  : 'text-[#3C4043] hover:bg-[#F1F3F4]'
+              className={`rounded-full px-3 py-1 text-[11px] font-medium ${
+                selectedWard === 'ALL' ? 'bg-[#1A73E8] text-white' : 'text-[#3C4043]'
               }`}
             >
               {tr('map_allBengaluru', langMode)}
@@ -1086,10 +993,8 @@ export default function CivicMap() {
                 key={ward.wardNumber}
                 type="button"
                 onClick={() => handleWardSelect(ward.wardName)}
-                className={`rounded-full px-3 py-1 text-[11px] font-medium transition-colors ${
-                  selectedWard === ward.wardName
-                    ? 'bg-[#1A73E8] text-white'
-                    : 'text-[#3C4043] hover:bg-[#F1F3F4]'
+                className={`rounded-full px-3 py-1 text-[11px] font-medium ${
+                  selectedWard === ward.wardName ? 'bg-[#1A73E8] text-white' : 'text-[#3C4043]'
                 }`}
               >
                 W{ward.wardNumber} · {ward.wardName}
@@ -1098,33 +1003,43 @@ export default function CivicMap() {
           </div>
         )}
 
-        {/* Bottom Row: Iconic Google Maps Square Layers Button + Quick Filter Pills */}
         <div className="flex flex-wrap items-end gap-2">
           <button
             type="button"
             onClick={() => setShowLayersMenu((prev) => !prev)}
             aria-expanded={showLayersMenu}
             aria-label="Map layers and Satellite view"
-            className={`group relative h-[72px] w-[72px] shrink-0 overflow-hidden rounded-xl border-2 bg-[#202124] shadow-[0_2px_8px_rgba(60,64,67,0.38)] transition-transform active:scale-95 ${
-              showLayersMenu
-                ? 'border-[#1A73E8] ring-2 ring-[#1A73E8]/35'
-                : 'border-white hover:border-[#E8F0FE]'
-            }`}
+            className="group relative h-[72px] w-[72px] shrink-0 overflow-hidden rounded-xl border-2 border-white bg-[#202124] shadow-md"
           >
             <img
               src={layersButtonThumb}
-              alt="Toggle map layers and Satellite view"
-              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+              alt="Toggle map layers"
+              className="h-full w-full object-cover"
             />
             <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-gradient-to-t from-black/80 via-black/45 to-transparent px-1 pt-4 pb-1.5 text-white">
               <Layers className="h-3 w-3 shrink-0" aria-hidden="true" />
-              <span className="truncate text-[10px] font-medium leading-tight tracking-tight drop-shadow">
+              <span className="truncate text-[10px] font-medium">
                 {tr('map_layers', langMode)}
               </span>
             </div>
           </button>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() =>
+                setBaseMapStyle(baseMapStyle === 'SATELLITE' ? 'DEFAULT' : 'SATELLITE')
+              }
+              aria-pressed={baseMapStyle === 'SATELLITE'}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium shadow-md ${
+                baseMapStyle === 'SATELLITE'
+                  ? 'border-[#1A73E8] bg-[#1A73E8] text-white'
+                  : 'border-black/10 bg-white/95 text-[#0A0A0A]'
+              }`}
+            >
+              <Satellite className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{tr('map_satellite', langMode)}</span>
+            </button>
             <LayerPill
               active={mapLayers.reports}
               onClick={() => toggleMapLayer('reports')}
@@ -1133,33 +1048,26 @@ export default function CivicMap() {
               label={tr('map_reports', langMode)}
             />
             <LayerPill
-              active={mapLayers.fleet}
-              onClick={() => toggleMapLayer('fleet')}
-              icon={Truck}
-              accent="#188038"
-              label={tr('map_trucks', langMode)}
-            />
-            <LayerPill
               active={mapLayers.clusters}
               onClick={() => toggleMapLayer('clusters')}
               icon={Radar}
               accent="#92400E"
-              label={tr('map_bins', langMode)}
+              label="Bin Pins"
             />
             <LayerPill
-              active={mapLayers.roadCuts}
-              onClick={() => toggleMapLayer('roadCuts')}
-              icon={Construction}
-              accent="#D93025"
-              label={tr('map_roadCuts', langMode)}
+              active={mapLayers.workerRoute}
+              onClick={() => toggleMapLayer('workerRoute')}
+              icon={Route}
+              accent="#1A73E8"
+              label="Target Route"
             />
             <button
               type="button"
               onClick={() => setShowWardFilters((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium shadow-[0_1px_3px_rgba(60,64,67,0.28)] transition-colors ${
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium shadow-sm ${
                 selectedWard !== 'ALL' || showWardFilters
                   ? 'border-[#1A73E8] bg-[#1A73E8] text-white'
-                  : 'border-[#DADCE0] bg-white text-[#202124] hover:bg-[#F8F9FA]'
+                  : 'border-[#DADCE0] bg-white text-[#202124]'
               }`}
             >
               <span>
@@ -1170,7 +1078,7 @@ export default function CivicMap() {
               <button
                 type="button"
                 onClick={() => setSelectedEntity(null)}
-                className="inline-flex items-center gap-1 rounded-full border border-[#DADCE0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#202124] shadow-[0_1px_3px_rgba(60,64,67,0.28)] hover:bg-[#F8F9FA]"
+                className="inline-flex items-center gap-1 rounded-full border border-[#DADCE0] bg-white px-2.5 py-1.5 text-xs font-medium text-[#202124] shadow-sm"
               >
                 <AlertTriangle className="h-3 w-3 text-[#92400E]" />
                 {tr('map_clearPin', langMode)}
@@ -1189,10 +1097,10 @@ function LayerPill({ active, onClick, icon: Icon, accent, label }) {
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium shadow-md backdrop-blur-md transition-colors ${
+      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium shadow-md ${
         active
-          ? 'border-black/10 bg-white/95 text-[#0A0A0A] hover:bg-[#F5F5F3]'
-          : 'border-black/5 bg-white/60 text-[#52525B] line-through hover:bg-white/90'
+          ? 'border-black/10 bg-white/95 text-[#0A0A0A]'
+          : 'border-black/5 bg-white/60 text-[#52525B] line-through'
       }`}
     >
       <Icon

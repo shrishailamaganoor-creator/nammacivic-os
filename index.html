@@ -1,13 +1,82 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" style="background: #f4f7fb;">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>NammaCivic OS — BBMP & BSWML Civic Governance</title>
+    <style>
+      html, body { background: #f4f7fb; }
+      #root:empty {
+        min-height: 100vh;
+        background: #f4f7fb;
+      }
+      #nc-fatal-error-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483647;
+        background: #09090b;
+        color: #f4f4f5;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        padding: 20px;
+        overflow: auto;
+        display: none;
+      }
+      #nc-fatal-error-overlay.visible {
+        display: block;
+      }
+    </style>
+    <script>
+      (function () {
+        function showFatalOverlay(kind, message, detail) {
+          try {
+            var root = document.getElementById('nc-fatal-error-overlay');
+            if (!root) {
+              root = document.createElement('div');
+              root.id = 'nc-fatal-error-overlay';
+              (document.body || document.documentElement).appendChild(root);
+            }
+            root.className = 'visible';
+            var heading = document.createElement('div');
+            heading.style.cssText = 'color:#f87171;font-weight:700;font-size:14px;margin-bottom:8px;';
+            heading.textContent = '[NammaCivic Fatal Error · ' + kind + ']';
+            var msgEl = document.createElement('pre');
+            msgEl.style.cssText = 'white-space:pre-wrap;word-break:break-word;color:#fafafa;font-size:13px;background:#18181b;border:1px solid #3f3f46;border-radius:8px;padding:12px;margin:0 0 12px 0;';
+            msgEl.textContent = String(message || 'Unknown error');
+            var stackEl = document.createElement('pre');
+            stackEl.style.cssText = 'white-space:pre-wrap;word-break:break-word;color:#a1a1aa;font-size:11px;background:#18181b;border:1px solid #27272a;border-radius:8px;padding:12px;margin:0 0 12px 0;';
+            stackEl.textContent = String(detail || 'No stack trace');
+            var entry = document.createElement('div');
+            entry.style.cssText = 'margin-bottom:16px;border-bottom:1px solid #27272a;padding-bottom:12px;';
+            entry.appendChild(heading);
+            entry.appendChild(msgEl);
+            entry.appendChild(stackEl);
+            root.appendChild(entry);
+          } catch (_) {}
+        }
+
+        window.__ncShowFatalOverlay = showFatalOverlay;
+
+        window.onerror = function (message, source, lineno, colno, error) {
+          var detail =
+            (error && error.stack) ||
+            (String(source || '') + ':' + String(lineno || 0) + ':' + String(colno || 0));
+          showFatalOverlay('window.onerror', message, detail);
+          return false;
+        };
+
+        window.onunhandledrejection = function (event) {
+          var reason = event && event.reason;
+          var msg = (reason && reason.message) || String(reason || 'Unhandled promise rejection');
+          var detail = (reason && reason.stack) || msg;
+          showFatalOverlay('unhandledrejection', msg, detail);
+        };
+      })();
+    </script>
   </head>
-  <body class="bg-[#F5F5F3] text-[#0A0A0A] antialiased selection:bg-[#0052CC]/15 selection:text-[#0A0A0A]">
+  <body style="background: #f4f7fb;" class="bg-[#F4F7FB] text-[#0F172A] antialiased selection:bg-[#1A73E8]/15 selection:text-[#0F172A]">
     <div id="root"></div>
+    <div id="nc-fatal-error-overlay" role="alert" aria-live="assertive"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
