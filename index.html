@@ -1,14 +1,185 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" style="background: #f4f7fb;">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>NammaCivic OS — BBMP & BSWML Civic Governance</title>
-    <script type="module" crossorigin src="./assets/index-2dV-UDn9.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-BTsyJcx8.css">
+    <style>html,body{background:#f4f7fb;margin:0;padding:0}#root:empty{background:#f4f7fb;min-height:100dvh}#nc-fatal-error-overlay{z-index:2147483647;color:#f9fafb;box-sizing:border-box;background:#111827;min-height:100dvh;padding:16px;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;display:none;position:fixed;inset:0;overflow-y:auto}#nc-fatal-error-overlay.visible{display:block}</style>
+    <script>
+      (function () {
+        var capturedErrors = [];
+        var mountTimer = null;
+        var hasMounted = false;
+
+        function resetStorageAndReload() {
+          try { window.localStorage.clear(); } catch (_) {}
+          try { window.sessionStorage.clear(); } catch (_) {}
+          try {
+            window.location.reload(true);
+          } catch (_) {
+            window.location.reload();
+          }
+        }
+
+        function ensureBannerContainer() {
+          var host = document.body || document.documentElement;
+          var root = document.getElementById('nc-fatal-error-overlay');
+          if (!root) {
+            root = document.createElement('div');
+            root.id = 'nc-fatal-error-overlay';
+            root.setAttribute('role', 'alert');
+            root.setAttribute('aria-live', 'assertive');
+            host.appendChild(root);
+          } else if (document.body && root.parentNode !== document.body) {
+            document.body.appendChild(root);
+          }
+          root.className = 'visible';
+
+          if (!root.querySelector('[data-nc-header="1"]')) {
+            var header = document.createElement('div');
+            header.setAttribute('data-nc-header', '1');
+            header.style.cssText =
+              'max-width:640px;margin:0 auto 12px auto;background:#991b1b;color:#ffffff;border:2px solid #f87171;border-radius:16px;padding:16px;box-shadow:0 8px 24px rgba(0,0,0,0.4);';
+            var title = document.createElement('div');
+            title.style.cssText = 'font-weight:800;font-size:16px;margin-bottom:8px;';
+            title.textContent = 'NammaCivic OS Mobile Crash Diagnostic';
+            var sub = document.createElement('div');
+            sub.style.cssText = 'font-size:12px;color:#fee2e2;margin-bottom:12px;word-break:break-word;';
+            sub.textContent =
+              'URL: ' + window.location.href + ' | UA: ' + (navigator.userAgent || 'unknown');
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.textContent = 'Reset Storage & Reload';
+            btn.style.cssText =
+              'background:#ffffff;color:#991b1b;border:none;border-radius:9999px;padding:10px 18px;font-size:13px;font-weight:800;cursor:pointer;';
+            btn.onclick = resetStorageAndReload;
+            header.appendChild(title);
+            header.appendChild(sub);
+            header.appendChild(btn);
+            root.appendChild(header);
+          }
+          return root;
+        }
+
+        function appendErrorCard(info) {
+          capturedErrors.push(info);
+          var root = ensureBannerContainer();
+          var card = document.createElement('div');
+          card.style.cssText =
+            'max-width:640px;margin:0 auto 10px auto;background:#1f2937;border:1px solid #ef4444;border-radius:14px;padding:14px;';
+          var heading = document.createElement('div');
+          heading.style.cssText = 'color:#fca5a5;font-weight:700;font-size:13px;margin-bottom:6px;';
+          heading.textContent =
+            '[' +
+            info.kind +
+            '] ' +
+            (info.filename || 'inline') +
+            ':' +
+            String(info.lineno || 0) +
+            (info.colno ? ':' + String(info.colno) : '');
+
+          var msgEl = document.createElement('pre');
+          msgEl.style.cssText =
+            'white-space:pre-wrap;word-break:break-word;color:#ffffff;font-size:12px;background:#0f172a;border:1px solid #475569;border-radius:8px;padding:10px;margin:0 0 8px 0;font-family:ui-monospace,monospace;';
+          msgEl.textContent = String(info.message || 'Unknown error');
+
+          var stackEl = document.createElement('pre');
+          stackEl.style.cssText =
+            'white-space:pre-wrap;word-break:break-word;color:#cbd5e1;font-size:11px;background:#0f172a;border:1px solid #334155;border-radius:8px;padding:10px;margin:0;max-height:220px;overflow:auto;font-family:ui-monospace,monospace;';
+          stackEl.textContent = String(info.stack || 'No stack trace captured');
+
+          card.appendChild(heading);
+          card.appendChild(msgEl);
+          card.appendChild(stackEl);
+          root.appendChild(card);
+        }
+
+        function showFatalOverlay(kind, message, detail, extra) {
+          try {
+            if (hasMounted) return;
+            var msgStr = String(message || '');
+            if (msgStr.toLowerCase().indexOf('resizeobserver loop') !== -1) return;
+            appendErrorCard({
+              kind: kind || 'error',
+              message: msgStr,
+              filename: (extra && extra.filename) || '',
+              lineno: (extra && extra.lineno) || 0,
+              colno: (extra && extra.colno) || 0,
+              stack: detail || msgStr,
+            });
+          } catch (_) {}
+        }
+
+        window.__ncCapturedErrors = capturedErrors;
+        window.__ncShowFatalOverlay = showFatalOverlay;
+        window.__ncMarkMounted = function () {
+          hasMounted = true;
+          if (mountTimer) {
+            clearTimeout(mountTimer);
+            mountTimer = null;
+          }
+        };
+
+        window.onerror = function (message, filename, lineno, colno, error) {
+          var stack =
+            (error && error.stack) ||
+            String(filename || '') + ':' + String(lineno || 0) + ':' + String(colno || 0);
+          showFatalOverlay('window.onerror', (error && error.message) || message, stack, {
+            filename: filename,
+            lineno: lineno,
+            colno: colno,
+          });
+          return false;
+        };
+
+        window.addEventListener('unhandledrejection', function (event) {
+          var reason = event && event.reason;
+          var msg = (reason && reason.message) || String(reason || 'Unhandled promise rejection');
+          var stack = (reason && reason.stack) || msg;
+          showFatalOverlay('unhandledrejection', msg, stack, {
+            filename: (reason && reason.fileName) || window.location.href,
+            lineno: (reason && reason.lineNumber) || 0,
+            colno: 0,
+          });
+        });
+
+        window.addEventListener('DOMContentLoaded', function () {
+          if (capturedErrors.length > 0) {
+            ensureBannerContainer();
+          }
+        });
+
+        mountTimer = window.setTimeout(function () {
+          try {
+            var appRoot = document.getElementById('root');
+            if (!appRoot || appRoot.innerHTML.trim() === '') {
+              appendErrorCard({
+                kind: 'boot-timeout',
+                message: 'App failed to mount within 3s',
+                filename: window.location.href,
+                lineno: 0,
+                colno: 0,
+                stack:
+                  'User-Agent: ' +
+                  (navigator.userAgent || 'unknown') +
+                  '\nURL: ' +
+                  window.location.href +
+                  '\nCaptured errors (' +
+                  capturedErrors.length +
+                  '): ' +
+                  JSON.stringify(capturedErrors, null, 2),
+              });
+            }
+          } catch (_) {}
+        }, 3000);
+      })();
+    </script>
+    <script type="module" crossorigin src="./assets/index-vcXcgIyO.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BwwFwDQG.css">
   </head>
-  <body class="bg-[#F5F5F3] text-[#0A0A0A] antialiased selection:bg-[#0052CC]/15 selection:text-[#0A0A0A]">
+  <body style="background: #f4f7fb;" class="bg-[#F4F7FB] text-[#0F172A] antialiased selection:bg-[#1A73E8]/15 selection:text-[#0F172A]">
     <div id="root"></div>
+    <div id="nc-fatal-error-overlay" role="alert" aria-live="assertive"></div>
   </body>
 </html>
