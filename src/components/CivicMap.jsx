@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Component, Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
@@ -146,6 +146,51 @@ function isValidBoundsArray(bounds) {
   );
 }
 
+class MapErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, errorMessage: '' };
+  }
+
+  static getDerivedStateFromError(error) {
+    return {
+      hasError: true,
+      errorMessage: error?.message || 'Map failed to initialize.',
+    };
+  }
+
+  componentDidCatch(error, info) {
+    console.error('[CivicMap MapErrorBoundary]', error, info);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div
+          role="alert"
+          className="civic-map-box flex min-h-[360px] w-full flex-col items-center justify-center bg-[#F4F7FB] p-6 text-center text-[#0F172A]"
+        >
+          <div className="max-w-sm space-y-3 rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-md">
+            <AlertTriangle className="mx-auto h-7 w-7 text-[#D97706]" aria-hidden="true" />
+            <div className="text-sm font-bold">Interactive Map Recovery</div>
+            <p className="text-xs text-[#475569]">
+              {this.state.errorMessage || 'Map container encountered a touch/rendering issue on this device.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => this.setState({ hasError: false, errorMessage: '' })}
+              className="inline-flex min-h-[40px] items-center justify-center rounded-full bg-[#1A73E8] px-4 py-2 text-xs font-semibold text-white"
+            >
+              Reload Map Layer
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function isMapContainerVisible(map) {
   const container = map?.getContainer?.();
   if (!container) return false;
@@ -267,7 +312,12 @@ function MapController({
   }, [map, mapBounds]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
+    const syncSize = () => {
+      try {
+        map.invalidateSize({ pan: false });
+      } catch {
+        // Ignore invalidate errors
+      }
       if (!isMapContainerVisible(map)) return;
       if (pendingFocusRef.current) {
         const queued = pendingFocusRef.current;
@@ -292,8 +342,14 @@ function MapController({
           // Ignore
         }
       }
-    }, 150);
-    return () => window.clearTimeout(timer);
+    };
+
+    const timer = window.setTimeout(syncSize, 150);
+    window.addEventListener('resize', syncSize);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('resize', syncSize);
+    };
   }, [map, mobileView]);
 
   return null;
@@ -458,26 +514,46 @@ export default function CivicMap() {
       ? MAP_STYLE_OPTIONS[0].thumbUrl
       : MAP_STYLE_OPTIONS[1].thumbUrl;
 
-  const visibleReports = useMemo(
-    () =>
+  const visibleReports = useMemo(() => {
+    const scoped =
       selectedWard === 'ALL'
         ? reports
-        : reports.filter((r) => r.ward === selectedWard),
-    [reports, selectedWard],
-  );
+        : reports.filter((r) => r.ward === selectedWard);
+    return scoped.filter((r) => isValidLatLngPair([r?.lat, r?.lng]));
+  }, [reports, selectedWard]);
 
   const spreadReportPositions = useMemo(
     () => getSpreadMarkerPositions(visibleReports),
     [visibleReports],
   );
 
-  const visibleClusters = useMemo(
-    () =>
+  const visibleClusters = useMemo(() => {
+    const scoped =
       selectedWard === 'ALL'
         ? infrastructurePins
-        : infrastructurePins.filter((c) => c.ward === selectedWard),
-    [infrastructurePins, selectedWard],
-  );
+        : infrastructurePins.filter((c) => c.ward === selectedWard);
+    return scoped.filter(
+      (c) =>
+        isValidLatLngPair([c?.lat, c?.lng]) &&
+        Number.isFinite(Number(c?.radiusMeters)) &&
+        Number(c.radiusMeters) > 0,
+    );
+  }, [infrastructurePins, selectedWard]);
+
+  const hasValidWorkerRoute =
+    Boolean(mapLayers.workerRoute) &&
+    Boolean(workerTargetRoute) &&
+    isValidLatLngPair(workerTargetRoute.from) &&
+    isValidLatLngPair(workerTargetRoute.to);
+
+  const hasValidLiveUserLocation =
+    Boolean(liveUserLocation) &&
+    isValidLatLngPair([liveUserLocation.lat, liveUserLocation.lng]);
+
+  const hasValidDraftPin =
+    activeRole === 'CITIZEN' &&
+    Boolean(citizenDraftPin) &&
+    isValidLatLngPair([citizenDraftPin.lat, citizenDraftPin.lng]);
 
   const handleWardSelect = (wardName) => {
     setSelectedWard(wardName);
@@ -486,20 +562,24 @@ export default function CivicMap() {
       return;
     }
     const targetWard = wards.find((w) => w.wardName === wardName);
-    if (targetWard) focusMap(targetWard.center, 14);
+    if (targetWard && isValidLatLngPair(targetWard.center)) {
+      focusMap(targetWard.center, 14);
+    }
   };
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#F5F5F3]">
-      <div className="relative z-0 isolate h-full w-full lg:min-h-dvh">
-        <MapContainer
-          center={BENGALURU_CENTER}
-          zoom={BENGALURU_DEFAULT_ZOOM}
-          zoomControl={false}
-          scrollWheelZoom
-          style={{ height: '100%', width: '100%' }}
-          className="z-0 h-full w-full"
-        >
+    <div className="civic-map-box relative min-h-[360px] w-full overflow-hidden bg-[#F5F5F3]">
+      <div className="civic-map-box relative z-0 isolate min-h-[360px] w-full">
+        <MapErrorBoundary>
+          <MapContainer
+            center={BENGALURU_CENTER}
+            zoom={BENGALURU_DEFAULT_ZOOM}
+            zoomControl={false}
+            scrollWheelZoom
+            tap={false}
+            style={{ height: '100%', minHeight: '360px', width: '100%' }}
+            className="z-0 h-full min-h-[360px] w-full"
+          >
           <ZoomControl position="bottomright" />
           <TileLayer
             key={activeMapStyle.id}
@@ -595,7 +675,7 @@ export default function CivicMap() {
             ))}
 
           {/* Live Worker GPS -> Nearest Unresolved Report Polyline */}
-          {mapLayers.workerRoute && workerTargetRoute && (
+          {hasValidWorkerRoute && (
             <Fragment>
               <Polyline
                 positions={[workerTargetRoute.from, workerTargetRoute.to]}
@@ -637,8 +717,11 @@ export default function CivicMap() {
                     ? 'border-blue-200 bg-blue-50 text-blue-800'
                     : 'border-rose-200 bg-rose-50 text-rose-800';
 
-              const displayCoords =
+              const rawDisplayCoords =
                 spreadReportPositions.get(report.id) || [report.lat, report.lng];
+              const displayCoords = isValidLatLngPair(rawDisplayCoords)
+                ? [Number(rawDisplayCoords[0]), Number(rawDisplayCoords[1])]
+                : [Number(report.lat), Number(report.lng)];
 
               return (
                 <Marker
@@ -765,10 +848,10 @@ export default function CivicMap() {
             })}
 
           {/* Live User / Worker GPS Blue Dot */}
-          {liveUserLocation && (
+          {hasValidLiveUserLocation && (
             <Fragment>
               <Circle
-                center={[liveUserLocation.lat, liveUserLocation.lng]}
+                center={[Number(liveUserLocation.lat), Number(liveUserLocation.lng)]}
                 radius={Math.min(180, Math.max(15, liveUserLocation.accuracyMeters || 20))}
                 pathOptions={{
                   color: '#1A73E8',
@@ -802,9 +885,9 @@ export default function CivicMap() {
           )}
 
           {/* Citizen Draft Report Pin */}
-          {activeRole === 'CITIZEN' && citizenDraftPin && (
+          {hasValidDraftPin && (
             <Marker
-              position={[citizenDraftPin.lat, citizenDraftPin.lng]}
+              position={[Number(citizenDraftPin.lat), Number(citizenDraftPin.lng)]}
               icon={createDraftPinIcon()}
               draggable
               eventHandlers={{
@@ -829,7 +912,8 @@ export default function CivicMap() {
               </Popup>
             </Marker>
           )}
-        </MapContainer>
+          </MapContainer>
+        </MapErrorBoundary>
       </div>
 
       {mobileView === 'MAP' && (

@@ -17,6 +17,7 @@ import {
   createWatermarkedCaptureFromSource,
   extractExifGpsFromFile,
   loadImageFromFile,
+  releaseLoadedImage,
 } from '../../utils/imageFingerprint';
 import {
   formatCoordsDisplay,
@@ -65,7 +66,7 @@ export default function BBMPFleetView() {
   );
   const canWatchGps =
     typeof navigator !== 'undefined' &&
-    Boolean(navigator.geolocation?.watchPosition) &&
+    Boolean(navigator?.geolocation?.watchPosition) &&
     isSecureOriginForDeviceSensors();
 
   const [gpsStatus, setGpsStatus] = useState(() =>
@@ -87,31 +88,40 @@ export default function BBMPFleetView() {
       return undefined;
     }
 
-    const watchId = navigator.geolocation.watchPosition(
-      (pos) => {
-        const fix = {
-          lat: Number(pos.coords.latitude.toFixed(6)),
-          lng: Number(pos.coords.longitude.toFixed(6)),
-          accuracyMeters: Math.round(pos.coords.accuracy || 15),
-          source: 'LIVE_GPS',
-          updatedAtMs: Date.now(),
-        };
-        setWorkerGps(fix);
-        setGpsStatus('LOCKED');
-        setLiveUserLocation(fix);
-      },
-      () => {
-        setGpsStatus((prev) => (prev === 'LOCKED' ? 'LOCKED' : 'FALLBACK'));
-      },
-      { enableHighAccuracy: true, maximumAge: 4000, timeout: 10000 },
-    );
+    let watchId = null;
+    try {
+      watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          const fix = {
+            lat: Number(pos.coords.latitude.toFixed(6)),
+            lng: Number(pos.coords.longitude.toFixed(6)),
+            accuracyMeters: Math.round(pos.coords.accuracy || 15),
+            source: 'LIVE_GPS',
+            updatedAtMs: Date.now(),
+          };
+          setWorkerGps(fix);
+          setGpsStatus('LOCKED');
+          setLiveUserLocation(fix);
+        },
+        () => {
+          setGpsStatus((prev) => (prev === 'LOCKED' ? 'LOCKED' : 'FALLBACK'));
+        },
+        { enableHighAccuracy: true, maximumAge: 4000, timeout: 10000 },
+      );
+    } catch {
+      return undefined;
+    }
 
     return () => {
-      if (navigator.geolocation?.clearWatch) {
-        navigator.geolocation.clearWatch(watchId);
+      try {
+        if (watchId !== null && navigator.geolocation?.clearWatch) {
+          navigator.geolocation.clearWatch(watchId);
+        }
+      } catch {
+        // Ignore clearWatch errors
       }
     };
-  }, [setLiveUserLocation]);
+  }, [canWatchGps, setLiveUserLocation]);
 
   const handleRefreshGps = async () => {
     setGpsStatus('LOCATING');
@@ -193,11 +203,13 @@ export default function BBMPFleetView() {
     if (!targetReport) return;
 
     setResolvingReportId(targetId);
+    let img = null;
     try {
-      const [img, exifGps] = await Promise.all([
+      const [loadedImg, exifGps] = await Promise.all([
         loadImageFromFile(file),
         extractExifGpsFromFile(file).catch(() => null),
       ]);
+      img = loadedImg;
       const gpsSnap =
         workerGps.source === 'LIVE_GPS'
           ? workerGps
@@ -211,8 +223,8 @@ export default function BBMPFleetView() {
               };
 
       const watermarked = createWatermarkedCaptureFromSource(img, {
-        sourceWidth: img.width || 800,
-        sourceHeight: img.height || 600,
+        sourceWidth: img.width || 640,
+        sourceHeight: img.height || 480,
         gpsSnapshot: gpsSnap,
         wardName: targetReport.ward,
         wardNumber: targetReport.wardNumber,
@@ -227,13 +239,14 @@ export default function BBMPFleetView() {
           afterGpsLat: watermarked.lat,
           afterGpsLng: watermarked.lng,
           afterGpsMode: watermarked.gpsSource,
-          integrityBadge: 'BBMP Field Clearance Verified (<=1024px Geo-Proof)',
+          integrityBadge: 'BBMP Field Clearance Verified (<=480px Geo-Proof)',
         },
       });
       setBanner(`Cleared #${targetId} — metrics & map updated live.`);
     } catch {
       setBanner(`Could not process After photo for #${targetId}.`);
     } finally {
+      releaseLoadedImage(img);
       setResolvingReportId(null);
       uploadTargetIdRef.current = null;
     }

@@ -3,24 +3,28 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>NammaCivic OS — BBMP & BSWML Civic Governance</title>
     <style>
-      html, body { background: #f4f7fb; }
+      html, body { background: #f4f7fb; margin: 0; padding: 0; }
       #root:empty {
         min-height: 100vh;
+        min-height: 100dvh;
         background: #f4f7fb;
       }
       #nc-fatal-error-overlay {
         position: fixed;
         inset: 0;
         z-index: 2147483647;
-        background: #09090b;
-        color: #f4f4f5;
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        padding: 20px;
-        overflow: auto;
+        min-height: 100vh;
+        min-height: 100dvh;
+        background: #111827;
+        color: #f9fafb;
+        font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        padding: 16px;
+        overflow-y: auto;
         display: none;
+        box-sizing: border-box;
       }
       #nc-fatal-error-overlay.visible {
         display: block;
@@ -28,49 +32,171 @@
     </style>
     <script>
       (function () {
-        function showFatalOverlay(kind, message, detail) {
+        var capturedErrors = [];
+        var mountTimer = null;
+        var hasMounted = false;
+
+        function resetStorageAndReload() {
+          try { window.localStorage.clear(); } catch (_) {}
+          try { window.sessionStorage.clear(); } catch (_) {}
           try {
-            var root = document.getElementById('nc-fatal-error-overlay');
-            if (!root) {
-              root = document.createElement('div');
-              root.id = 'nc-fatal-error-overlay';
-              (document.body || document.documentElement).appendChild(root);
-            }
-            root.className = 'visible';
-            var heading = document.createElement('div');
-            heading.style.cssText = 'color:#f87171;font-weight:700;font-size:14px;margin-bottom:8px;';
-            heading.textContent = '[NammaCivic Fatal Error · ' + kind + ']';
-            var msgEl = document.createElement('pre');
-            msgEl.style.cssText = 'white-space:pre-wrap;word-break:break-word;color:#fafafa;font-size:13px;background:#18181b;border:1px solid #3f3f46;border-radius:8px;padding:12px;margin:0 0 12px 0;';
-            msgEl.textContent = String(message || 'Unknown error');
-            var stackEl = document.createElement('pre');
-            stackEl.style.cssText = 'white-space:pre-wrap;word-break:break-word;color:#a1a1aa;font-size:11px;background:#18181b;border:1px solid #27272a;border-radius:8px;padding:12px;margin:0 0 12px 0;';
-            stackEl.textContent = String(detail || 'No stack trace');
-            var entry = document.createElement('div');
-            entry.style.cssText = 'margin-bottom:16px;border-bottom:1px solid #27272a;padding-bottom:12px;';
-            entry.appendChild(heading);
-            entry.appendChild(msgEl);
-            entry.appendChild(stackEl);
-            root.appendChild(entry);
+            window.location.reload(true);
+          } catch (_) {
+            window.location.reload();
+          }
+        }
+
+        function ensureBannerContainer() {
+          var host = document.body || document.documentElement;
+          var root = document.getElementById('nc-fatal-error-overlay');
+          if (!root) {
+            root = document.createElement('div');
+            root.id = 'nc-fatal-error-overlay';
+            root.setAttribute('role', 'alert');
+            root.setAttribute('aria-live', 'assertive');
+            host.appendChild(root);
+          } else if (document.body && root.parentNode !== document.body) {
+            document.body.appendChild(root);
+          }
+          root.className = 'visible';
+
+          if (!root.querySelector('[data-nc-header="1"]')) {
+            var header = document.createElement('div');
+            header.setAttribute('data-nc-header', '1');
+            header.style.cssText =
+              'max-width:640px;margin:0 auto 12px auto;background:#991b1b;color:#ffffff;border:2px solid #f87171;border-radius:16px;padding:16px;box-shadow:0 8px 24px rgba(0,0,0,0.4);';
+            var title = document.createElement('div');
+            title.style.cssText = 'font-weight:800;font-size:16px;margin-bottom:8px;';
+            title.textContent = 'NammaCivic OS Mobile Crash Diagnostic';
+            var sub = document.createElement('div');
+            sub.style.cssText = 'font-size:12px;color:#fee2e2;margin-bottom:12px;word-break:break-word;';
+            sub.textContent =
+              'URL: ' + window.location.href + ' | UA: ' + (navigator.userAgent || 'unknown');
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.textContent = 'Reset Storage & Reload';
+            btn.style.cssText =
+              'background:#ffffff;color:#991b1b;border:none;border-radius:9999px;padding:10px 18px;font-size:13px;font-weight:800;cursor:pointer;';
+            btn.onclick = resetStorageAndReload;
+            header.appendChild(title);
+            header.appendChild(sub);
+            header.appendChild(btn);
+            root.appendChild(header);
+          }
+          return root;
+        }
+
+        function appendErrorCard(info) {
+          capturedErrors.push(info);
+          var root = ensureBannerContainer();
+          var card = document.createElement('div');
+          card.style.cssText =
+            'max-width:640px;margin:0 auto 10px auto;background:#1f2937;border:1px solid #ef4444;border-radius:14px;padding:14px;';
+          var heading = document.createElement('div');
+          heading.style.cssText = 'color:#fca5a5;font-weight:700;font-size:13px;margin-bottom:6px;';
+          heading.textContent =
+            '[' +
+            info.kind +
+            '] ' +
+            (info.filename || 'inline') +
+            ':' +
+            String(info.lineno || 0) +
+            (info.colno ? ':' + String(info.colno) : '');
+
+          var msgEl = document.createElement('pre');
+          msgEl.style.cssText =
+            'white-space:pre-wrap;word-break:break-word;color:#ffffff;font-size:12px;background:#0f172a;border:1px solid #475569;border-radius:8px;padding:10px;margin:0 0 8px 0;font-family:ui-monospace,monospace;';
+          msgEl.textContent = String(info.message || 'Unknown error');
+
+          var stackEl = document.createElement('pre');
+          stackEl.style.cssText =
+            'white-space:pre-wrap;word-break:break-word;color:#cbd5e1;font-size:11px;background:#0f172a;border:1px solid #334155;border-radius:8px;padding:10px;margin:0;max-height:220px;overflow:auto;font-family:ui-monospace,monospace;';
+          stackEl.textContent = String(info.stack || 'No stack trace captured');
+
+          card.appendChild(heading);
+          card.appendChild(msgEl);
+          card.appendChild(stackEl);
+          root.appendChild(card);
+        }
+
+        function showFatalOverlay(kind, message, detail, extra) {
+          try {
+            if (hasMounted) return;
+            var msgStr = String(message || '');
+            if (msgStr.toLowerCase().indexOf('resizeobserver loop') !== -1) return;
+            appendErrorCard({
+              kind: kind || 'error',
+              message: msgStr,
+              filename: (extra && extra.filename) || '',
+              lineno: (extra && extra.lineno) || 0,
+              colno: (extra && extra.colno) || 0,
+              stack: detail || msgStr,
+            });
           } catch (_) {}
         }
 
+        window.__ncCapturedErrors = capturedErrors;
         window.__ncShowFatalOverlay = showFatalOverlay;
+        window.__ncMarkMounted = function () {
+          hasMounted = true;
+          if (mountTimer) {
+            clearTimeout(mountTimer);
+            mountTimer = null;
+          }
+        };
 
-        window.onerror = function (message, source, lineno, colno, error) {
-          var detail =
+        window.onerror = function (message, filename, lineno, colno, error) {
+          var stack =
             (error && error.stack) ||
-            (String(source || '') + ':' + String(lineno || 0) + ':' + String(colno || 0));
-          showFatalOverlay('window.onerror', message, detail);
+            String(filename || '') + ':' + String(lineno || 0) + ':' + String(colno || 0);
+          showFatalOverlay('window.onerror', (error && error.message) || message, stack, {
+            filename: filename,
+            lineno: lineno,
+            colno: colno,
+          });
           return false;
         };
 
-        window.onunhandledrejection = function (event) {
+        window.addEventListener('unhandledrejection', function (event) {
           var reason = event && event.reason;
           var msg = (reason && reason.message) || String(reason || 'Unhandled promise rejection');
-          var detail = (reason && reason.stack) || msg;
-          showFatalOverlay('unhandledrejection', msg, detail);
-        };
+          var stack = (reason && reason.stack) || msg;
+          showFatalOverlay('unhandledrejection', msg, stack, {
+            filename: (reason && reason.fileName) || window.location.href,
+            lineno: (reason && reason.lineNumber) || 0,
+            colno: 0,
+          });
+        });
+
+        window.addEventListener('DOMContentLoaded', function () {
+          if (capturedErrors.length > 0) {
+            ensureBannerContainer();
+          }
+        });
+
+        mountTimer = window.setTimeout(function () {
+          try {
+            var appRoot = document.getElementById('root');
+            if (!appRoot || appRoot.innerHTML.trim() === '') {
+              appendErrorCard({
+                kind: 'boot-timeout',
+                message: 'App failed to mount within 3s',
+                filename: window.location.href,
+                lineno: 0,
+                colno: 0,
+                stack:
+                  'User-Agent: ' +
+                  (navigator.userAgent || 'unknown') +
+                  '\nURL: ' +
+                  window.location.href +
+                  '\nCaptured errors (' +
+                  capturedErrors.length +
+                  '): ' +
+                  JSON.stringify(capturedErrors, null, 2),
+              });
+            }
+          } catch (_) {}
+        }, 3000);
       })();
     </script>
   </head>

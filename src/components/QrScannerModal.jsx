@@ -19,6 +19,7 @@ import { tr } from '../utils/i18n';
 import {
   extractExifGpsFromFile,
   loadImageFromFile,
+  releaseLoadedImage,
 } from '../utils/imageFingerprint';
 import {
   formatCoordsDisplay,
@@ -262,17 +263,17 @@ function QrScannerModalInner({
       if (!isSecureOriginForDeviceSensors()) {
         setCameraMode('UNAVAILABLE');
         setCameraError(
-          'Live browser QR viewfinder requires HTTPS. Use Phone Camera or Upload QR Image below.',
+          'Camera requires HTTPS or localhost — use Upload Photo below.',
         );
         return;
       }
       if (
         typeof navigator === 'undefined' ||
-        !navigator.mediaDevices?.getUserMedia
+        !navigator?.mediaDevices?.getUserMedia
       ) {
         setCameraMode('UNAVAILABLE');
         setCameraError(
-          'Live browser camera is unavailable here. Use Phone Camera or Upload QR Image below.',
+          'Camera requires HTTPS or localhost — use Upload Photo below.',
         );
         return;
       }
@@ -445,7 +446,7 @@ function QrScannerModalInner({
         scanCanvasRef.current = canvas;
         const vw = video.videoWidth;
         const vh = video.videoHeight;
-        const scale = Math.min(1, 640 / Math.max(vw, vh));
+        const scale = Math.min(1, 480 / Math.max(vw, vh));
         const w = Math.max(160, Math.round(vw * scale));
         const h = Math.max(160, Math.round(vh * scale));
         canvas.width = w;
@@ -509,21 +510,25 @@ function QrScannerModalInner({
     if (!file) return;
 
     setCameraError(null);
+    let img = null;
     try {
-      const [img, , exifGps] = await Promise.all([
+      const [loadedImg, , exifGps] = await Promise.all([
         loadImageFromFile(file),
         requestGpsFix(5000),
         extractExifGpsFromFile(file),
       ]);
-      const scale = Math.min(1, 960 / Math.max(img.width || 1, img.height || 1));
-      const w = Math.max(160, Math.round((img.width || 640) * scale));
-      const h = Math.max(160, Math.round((img.height || 480) * scale));
+      img = loadedImg;
+      const scale = Math.min(1, 480 / Math.max(img.width || 1, img.height || 1));
+      const w = Math.max(160, Math.round((img.width || 480) * scale));
+      const h = Math.max(160, Math.round((img.height || 360) * scale));
       const canvas = document.createElement('canvas');
       canvas.width = w;
       canvas.height = h;
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       ctx.drawImage(img, 0, 0, w, h);
       const imageData = ctx.getImageData(0, 0, w, h);
+      canvas.width = 0;
+      canvas.height = 0;
       const code = jsQR(imageData.data, w, h, {
         inversionAttempts: 'attemptBoth',
       });
@@ -534,6 +539,8 @@ function QrScannerModalInner({
       }
     } catch {
       setCameraError('Could not read QR image file. Try a clear photo of the QR code.');
+    } finally {
+      releaseLoadedImage(img);
     }
   };
 
@@ -541,7 +548,7 @@ function QrScannerModalInner({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/65 p-3 backdrop-blur-xs"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-3"
       role="dialog"
       aria-modal="true"
       aria-labelledby="qr-scanner-modal-title"

@@ -22,6 +22,7 @@ import {
   extractExifGpsFromFile,
   formatIstDateTime,
   loadImageFromFile,
+  releaseLoadedImage,
 } from '../utils/imageFingerprint';
 import {
   formatCoordsDisplay,
@@ -188,18 +189,18 @@ function GeoCameraModalInner({
       if (!isSecureOriginForDeviceSensors()) {
         setCameraMode('UNAVAILABLE');
         setCameraError(
-          'Live browser viewfinder requires HTTPS. Tap Open Phone Camera App below to take a real photo.',
+          'Camera requires HTTPS or localhost — use Upload Photo below.',
         );
         return;
       }
 
       if (
         typeof navigator === 'undefined' ||
-        !navigator.mediaDevices?.getUserMedia
+        !navigator?.mediaDevices?.getUserMedia
       ) {
         setCameraMode('UNAVAILABLE');
         setCameraError(
-          'Live browser camera is unavailable here. Tap Open Phone Camera App below to snap a photo.',
+          'Camera requires HTTPS or localhost — use Upload Photo below.',
         );
         return;
       }
@@ -227,9 +228,13 @@ function GeoCameraModalInner({
       } catch (err) {
         if (!isMountedRef.current) return;
         const msg =
-          err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError'
-            ? 'Camera permission blocked. Allow camera access or tap Open Phone Camera App below.'
-            : 'No live camera stream found. Tap Open Phone Camera App below to capture.';
+          err?.name === 'SecurityError'
+            ? 'Camera requires HTTPS or localhost — use Upload Photo below.'
+            : err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError'
+              ? 'Camera permission blocked — use Upload Photo below.'
+              : err?.name === 'NotFoundError' || err?.name === 'DevicesNotFoundError'
+                ? 'No camera device found — use Upload Photo below.'
+                : 'No live camera stream found — use Upload Photo below.';
         setCameraMode('UNAVAILABLE');
         setCameraError(msg);
       }
@@ -300,7 +305,7 @@ function GeoCameraModalInner({
         if (isMounted) {
           setCameraMode('UNAVAILABLE');
           setCameraError(
-            'Live browser viewfinder requires HTTPS. Tap Open Phone Camera App below to take a real photo.',
+            'Camera requires HTTPS or localhost — use Upload Photo below.',
           );
         }
         return;
@@ -308,12 +313,12 @@ function GeoCameraModalInner({
 
       if (
         typeof navigator === 'undefined' ||
-        !navigator.mediaDevices?.getUserMedia
+        !navigator?.mediaDevices?.getUserMedia
       ) {
         if (isMounted) {
           setCameraMode('UNAVAILABLE');
           setCameraError(
-            'Live browser camera is unavailable here. Tap Open Phone Camera App below to snap a photo.',
+            'Camera requires HTTPS or localhost — use Upload Photo below.',
           );
         }
         return;
@@ -357,8 +362,8 @@ function GeoCameraModalInner({
           try {
             videoEl.srcObject = mediaStream;
             await videoEl.play?.().catch(() => {});
-          } catch (playErr) {
-            console.error('Video play failed:', playErr);
+          } catch {
+            // Autoplay rejected gracefully; video still attaches when tapped or fallback takes over
           }
           if (isMounted && videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
             setCameraMode('LIVE_VIDEO');
@@ -368,9 +373,13 @@ function GeoCameraModalInner({
       } catch (err) {
         if (!isMounted) return;
         const msg =
-          err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError'
-            ? 'Camera permission blocked. Allow camera access or tap Open Phone Camera App below.'
-            : 'No live camera stream found. Tap Open Phone Camera App below to capture.';
+          err?.name === 'SecurityError'
+            ? 'Camera requires HTTPS or localhost — use Upload Photo below.'
+            : err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError'
+              ? 'Camera permission blocked — use Upload Photo below.'
+              : err?.name === 'NotFoundError' || err?.name === 'DevicesNotFoundError'
+                ? 'No camera device found — use Upload Photo below.'
+                : 'No live camera stream found — use Upload Photo below.';
         setCameraMode('UNAVAILABLE');
         setCameraError(msg);
       }
@@ -493,11 +502,18 @@ function GeoCameraModalInner({
     try {
       const current = liveGpsRef.current;
       const isFreshLive =
-        current?.source === 'LIVE_GPS' && Date.now() - (current?.updatedAtMs || 0) < 6000;
+        current?.source === 'LIVE_GPS' && Date.now() - (current?.updatedAtMs || 0) < 15000;
       if (isFreshLive) {
         return current;
       }
-      return await requestGpsFix(5000);
+      const fix = await requestLiveGpsFix({
+        highAccuracyTimeoutMs: 1400,
+        fallbackTimeoutMs: 1000,
+      });
+      if (fix?.ok) {
+        return isMountedRef.current ? applyLiveFix(fix) : fix;
+      }
+      return liveGpsRef.current;
     } catch {
       return liveGpsRef.current;
     }
@@ -554,10 +570,10 @@ function GeoCameraModalInner({
     setCameraError(null);
     let snapCanvas = null;
     try {
-      // Snapshot & downscale frame immediately (<=1024px) to avoid mobile canvas OOM
-      const vw = videoEl.videoWidth || 1024;
-      const vh = videoEl.videoHeight || 768;
-      const scale = Math.min(1, 1024 / Math.max(vw, vh));
+      // Snapshot & downscale frame immediately (<=480px) to avoid mobile canvas OOM
+      const vw = videoEl.videoWidth || 480;
+      const vh = videoEl.videoHeight || 360;
+      const scale = Math.min(1, 480 / Math.max(vw, vh));
       snapCanvas = document.createElement('canvas');
       snapCanvas.width = Math.max(1, Math.round(vw * scale));
       snapCanvas.height = Math.max(1, Math.round(vh * scale));
@@ -568,7 +584,9 @@ function GeoCameraModalInner({
       snapCtx.drawImage(videoEl, 0, 0, snapCanvas.width, snapCanvas.height);
 
       const gpsSnapshot = (await resolveFreshGpsAtCapture()) || liveGpsRef.current;
+      if (!isMountedRef.current) return;
       const locMeta = await resolveLocationMetaForSnapshot(gpsSnapshot);
+      if (!isMountedRef.current) return;
       const safeWard = locMeta?.wardName || wardName || 'Bengaluru';
       const safeStreet = locMeta?.streetName || streetName || 'Pinned Location';
       const preview = createWatermarkedCaptureFromSource(snapCanvas, {
@@ -582,20 +600,26 @@ function GeoCameraModalInner({
         labelPrefix: String(safeWard).toLowerCase().replace(/\s+/g, ''),
         mirrorHorizontal: facingMode === 'user',
       });
-      setCapturedPreview(preview);
+      if (isMountedRef.current) {
+        setCapturedPreview(preview);
+      }
     } catch (err) {
       console.error('Shutter capture failed:', err);
-      setCameraError(
-        err?.message
-          ? `Could not capture photo (${err.message}). Try Mobile Camera or Upload File below.`
-          : 'Could not capture photo. Try Mobile Camera or Upload File below.',
-      );
+      if (isMountedRef.current) {
+        setCameraError(
+          err?.message
+            ? `Could not capture photo (${err.message}). Try Mobile Camera or Upload File below.`
+            : 'Could not capture photo. Try Mobile Camera or Upload File below.',
+        );
+      }
     } finally {
       if (snapCanvas) {
         snapCanvas.width = 0;
         snapCanvas.height = 0;
       }
-      setIsCapturing(false);
+      if (isMountedRef.current) {
+        setIsCapturing(false);
+      }
     }
   };
 
@@ -608,12 +632,14 @@ function GeoCameraModalInner({
 
     setIsCapturing(true);
     setCameraError(null);
+    let img = null;
     try {
-      const [img, gpsFix, exifGps] = await Promise.all([
+      const [loadedImg, gpsFix, exifGps] = await Promise.all([
         loadImageFromFile(file),
         resolveFreshGpsAtCapture().catch(() => liveGpsRef.current),
         extractExifGpsFromFile(file).catch(() => null),
       ]);
+      img = loadedImg;
 
       const chosenGps =
         gpsFix?.source === 'LIVE_GPS'
@@ -629,9 +655,10 @@ function GeoCameraModalInner({
       }
 
       const locMeta = await resolveLocationMetaForSnapshot(chosenGps);
+      if (!isMountedRef.current) return;
       const preview = createWatermarkedCaptureFromSource(img, {
-        sourceWidth: img?.width || 800,
-        sourceHeight: img?.height || 520,
+        sourceWidth: img?.width || 640,
+        sourceHeight: img?.height || 480,
         gpsSnapshot: chosenGps,
         wardName: locMeta?.wardName || wardName || 'Bengaluru',
         wardNumber: locMeta?.wardNumber ?? wardNumber,
@@ -639,12 +666,18 @@ function GeoCameraModalInner({
         roleTag: roleTagCanvas,
         labelPrefix: 'mobilecam',
       });
-      setCapturedPreview(preview);
-    } catch (err) {
-      console.error('Native camera file processing failed:', err);
-      setCameraError('Could not read photo from camera. Try taking a JPEG/PNG photo.');
+      if (isMountedRef.current) {
+        setCapturedPreview(preview);
+      }
+    } catch {
+      if (isMountedRef.current) {
+        setCameraError('Could not read photo from camera. Try taking a JPEG/PNG photo.');
+      }
     } finally {
-      setIsCapturing(false);
+      releaseLoadedImage(img);
+      if (isMountedRef.current) {
+        setIsCapturing(false);
+      }
     }
   };
 
@@ -715,7 +748,7 @@ function GeoCameraModalInner({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/65 p-3 backdrop-blur-xs"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-3"
       role="dialog"
       aria-modal="true"
       aria-labelledby="geo-camera-modal-title"
@@ -929,7 +962,7 @@ function GeoCameraModalInner({
                 </div>
 
                 {/* Live Telemetry HUD Pinned at Bottom */}
-                <div className="font-mono-data absolute right-0 bottom-0 left-0 border-t border-white/15 bg-black/80 px-3 py-2 text-[10px] text-white backdrop-blur-xs">
+                <div className="font-mono-data absolute right-0 bottom-0 left-0 border-t border-white/15 bg-black/85 px-3 py-2 text-[10px] text-white">
                   <div className="flex flex-wrap items-center justify-between gap-1">
                     <span className="font-semibold text-[#93C5FD]">
                       {roleTagCanvas}

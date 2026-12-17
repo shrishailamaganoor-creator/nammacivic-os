@@ -20,23 +20,30 @@ export const isFirebaseConfigured = Boolean(
 let app = null;
 let db = null;
 let auth = null;
-
-if (isFirebaseConfigured) {
-  app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
-  db = getFirestore(app);
-  auth = getAuth(app);
-}
-
 let authPromise = null;
 let lastAuthError = null;
+
+if (isFirebaseConfigured) {
+  try {
+    app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
+    db = getFirestore(app);
+    auth = getAuth(app);
+  } catch (err) {
+    lastAuthError =
+      err?.message || 'Firebase unavailable on this browser — using local storage.';
+    app = null;
+    db = null;
+    auth = null;
+  }
+}
 
 export function getLastFirebaseAuthError() {
   return lastAuthError;
 }
 
 /**
- * Ensures an anonymous (or signed-in) Firebase Auth user exists and its ID token
- * is ready so Firestore rules (`request.auth != null`) succeed without race conditions.
+ * Ensures an anonymous (or signed-in) Firebase Auth user exists without ever
+ * throwing an uncaught rejection on restricted mobile networks or WebViews.
  */
 export async function ensureFirebaseSession() {
   if (!auth) return null;

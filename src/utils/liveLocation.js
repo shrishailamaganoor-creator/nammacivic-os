@@ -114,25 +114,34 @@ export function watchLiveGps(onFix, onError) {
     return () => {};
   }
 
-  const watchId = navigator.geolocation.watchPosition(
-    (pos) => {
-      onFix?.(formatGpsFix(pos, 14));
-    },
-    (err) => {
-      if (err?.code === 1) {
-        onError?.({
-          ok: false,
-          reason: 'DENIED',
-          message: 'Location permission denied.',
-        });
-      }
-    },
-    { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 },
-  );
+  let watchId = null;
+  try {
+    watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        onFix?.(formatGpsFix(pos, 14));
+      },
+      (err) => {
+        if (err?.code === 1) {
+          onError?.({
+            ok: false,
+            reason: 'DENIED',
+            message: 'Location permission denied.',
+          });
+        }
+      },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 },
+    );
+  } catch {
+    return () => {};
+  }
 
   return () => {
-    if (navigator.geolocation?.clearWatch) {
-      navigator.geolocation.clearWatch(watchId);
+    try {
+      if (watchId !== null && navigator.geolocation?.clearWatch) {
+        navigator.geolocation.clearWatch(watchId);
+      }
+    } catch {
+      // Ignore clearWatch errors
     }
   };
 }

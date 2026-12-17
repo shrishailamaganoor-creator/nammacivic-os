@@ -9,7 +9,7 @@ export default function RoleGate() {
       role="dialog"
       aria-modal="true"
       aria-labelledby="role-gate-title"
-      className="fixed inset-0 z-[80] flex items-start justify-center overflow-y-auto bg-gradient-to-b from-[#EAF2FE] via-[#F4F7FB] to-[#F8FAFC] p-3.5 py-5 text-[#0F172A] sm:items-center sm:p-6"
+      className="fixed inset-0 z-[80] flex min-h-[100dvh] w-full items-start justify-center overflow-y-auto bg-gradient-to-b from-[#EAF2FE] via-[#F4F7FB] to-[#F8FAFC] p-3.5 py-5 text-[#0F172A] sm:items-center sm:p-6"
     >
       <div className="w-full max-w-4xl space-y-5 rounded-3xl border border-[#E2E8F0] bg-white p-4 shadow-[0_12px_36px_rgba(15,23,42,0.08)] sm:p-7">
         <div className="relative overflow-hidden rounded-2xl border border-[#BAE6FD] bg-gradient-to-r from-[#E0F2FE] via-[#DBEAFE] to-[#BFDBFE] p-4 shadow-2xs">

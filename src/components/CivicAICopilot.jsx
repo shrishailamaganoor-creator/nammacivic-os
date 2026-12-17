@@ -115,7 +115,7 @@ export default function CivicAICopilot({ isOpen, onClose }) {
         if (e.target === e.currentTarget) onClose?.();
       }}
     >
-      <div className="flex h-dvh w-full max-w-md flex-col border-l border-[#DADCE0] bg-white text-[#202124] shadow-[-12px_0_36px_rgba(0,0,0,0.2)]">
+      <div className="flex min-h-[100dvh] h-[100dvh] w-full max-w-md flex-col border-l border-[#DADCE0] bg-white text-[#202124] shadow-[-12px_0_36px_rgba(0,0,0,0.2)]">
         {/* Header */}
         <div className="flex items-center justify-between gap-2 border-b border-[#E8EAED] px-4 py-3">
           <div className="flex min-w-0 items-center gap-2.5">

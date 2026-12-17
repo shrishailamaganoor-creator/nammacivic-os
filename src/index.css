@@ -20,7 +20,9 @@ body,
   padding: 0;
   width: 100%;
   max-width: 100%;
-  min-height: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: hidden;
   overflow-x: clip;
   background-color: var(--bg-canvas);
   color: var(--ink-primary);
@@ -34,6 +36,20 @@ body,
     BlinkMacSystemFont,
     "Segoe UI",
     sans-serif;
+}
+
+.civic-map-box {
+  height: 360px;
+  height: max(360px, calc(100dvh - 118px));
+  min-height: 360px;
+}
+
+@media (min-width: 1024px) {
+  .civic-map-box {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 100dvh;
+  }
 }
 
 .no-scrollbar::-webkit-scrollbar {

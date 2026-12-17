@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -45,6 +45,7 @@ import {
   extractExifGpsFromFile,
   loadImageFromFile,
   processFieldPhotoFile,
+  releaseLoadedImage,
 } from '../../utils/imageFingerprint';
 import {
   formatCoordsDisplay,
@@ -159,6 +160,7 @@ export default function CitizenPortal() {
   const [showSharePreview, setShowSharePreview] = useState(false);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [isGeoCameraOpen, setIsGeoCameraOpen] = useState(false);
+  const stagedPhotoRef = useRef(null);
   const handleCloseGeoCamera = useCallback(() => {
     setIsGeoCameraOpen(false);
   }, []);
@@ -432,8 +434,9 @@ export default function CitizenPortal() {
     setPhotoError(null);
     setSubmitBanner(null);
     setIsProcessingPhoto(true);
+    let img = null;
     try {
-      const [img, liveFix, exifGps] = await Promise.all([
+      const [loadedImg, liveFix, exifGps] = await Promise.all([
         loadImageFromFile(file),
         requestLiveGpsFix({ highAccuracyTimeoutMs: 6500, fallbackTimeoutMs: 5000 }).catch(() => ({
           ok: false,
@@ -441,6 +444,7 @@ export default function CitizenPortal() {
         })),
         extractExifGpsFromFile(file).catch(() => null),
       ]);
+      img = loadedImg;
 
       const chosenGps = liveFix?.ok
         ? liveFix
@@ -549,10 +553,10 @@ export default function CitizenPortal() {
         wardNumber: targetMeta.wardNumber,
         streetName: targetMeta.streetName,
       });
-    } catch (err) {
-      console.error('Photo upload processing failed:', err);
+    } catch {
       setPhotoError('Could not read image file. Try a JPEG/PNG photo.');
     } finally {
+      releaseLoadedImage(img);
       setIsProcessingPhoto(false);
     }
   };
@@ -2524,7 +2528,10 @@ export default function CitizenPortal() {
                   </div>
                 )}
 
-                <div className="relative h-44 w-full overflow-hidden rounded-xl border border-black/[0.06] bg-[#F7F7F5]">
+                <div
+                  ref={stagedPhotoRef}
+                  className="relative h-44 w-full overflow-hidden rounded-xl border border-black/[0.06] bg-[#F7F7F5]"
+                >
                   {isProcessingPhoto ? (
                     <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-center text-xs text-[#1967D2]">
                       <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
@@ -2900,6 +2907,12 @@ export default function CitizenPortal() {
               ward: safeWard,
               wardNumber: safeWardNum,
               streetName: safeStreet,
+            });
+            window.requestAnimationFrame(() => {
+              stagedPhotoRef.current?.scrollIntoView({
+                behavior: 'smooth',
+                block: 'center',
+              });
             });
           } catch (err) {
             console.error('Post-capture confirmation failed:', err);

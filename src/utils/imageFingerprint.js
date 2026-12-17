@@ -1,5 +1,6 @@
 import { createCivicPhotoUri } from '../data/bengaluruSeed';
 import { formatCoordsDisplay } from './liveLocation';
+import { getSafeDpr, safeRandomHex } from './mobileSafe';
 
 export function formatIstDateTime(date = new Date()) {
   const day = new Intl.DateTimeFormat('en-IN', {
@@ -19,16 +20,7 @@ export function formatIstDateTime(date = new Date()) {
 }
 
 export function generateEvidenceId(wardNumber) {
-  const bytes = new Uint8Array(2);
-  if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
-    window.crypto.getRandomValues(bytes);
-  } else {
-    bytes[0] = Math.floor(Math.random() * 256);
-    bytes[1] = Math.floor(Math.random() * 256);
-  }
-  const hex = Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, '0').toUpperCase())
-    .join('');
+  const hex = safeRandomHex(4);
   return `EVD-${wardNumber || 'LIVE'}-${hex}`;
 }
 
@@ -210,17 +202,26 @@ export function burnGeoWatermarkOnCanvas(
     y0 + Math.round(stripHeight * 0.56),
   );
 
+  const brandText = 'NAMMACIVIC OS · LIVE GEO-PROOF';
+  const brandFontSize = Math.max(10, metaSize - 1);
+  ctx.font = `500 ${brandFontSize}px "JetBrains Mono", monospace`;
+  const brandWidth = ctx.measureText(brandText).width;
+
   ctx.fillStyle = '#CBD5E1';
   ctx.font = `500 ${metaSize}px "JetBrains Mono", monospace`;
   const wardBadge =
     wardNumber && wardNumber !== 'LIVE'
-      ? `${wardName} — Ward ${wardNumber}`
+      ? `${wardName} — W${wardNumber}`
       : wardName || 'Live GPS Location';
-  ctx.fillText(
-    `${wardBadge} · ${String(streetName || '').slice(0, 34)}`,
-    padX,
-    y0 + Math.round(stripHeight * 0.83),
-  );
+  let locationText = `${wardBadge} · ${String(streetName || '').trim()}`;
+  const maxLocationWidth = Math.max(80, width - padX * 2 - brandWidth - 12);
+  if (ctx.measureText(locationText).width > maxLocationWidth) {
+    while (locationText.length > 4 && ctx.measureText(`${locationText}…`).width > maxLocationWidth) {
+      locationText = locationText.slice(0, -1);
+    }
+    locationText = `${locationText.trimEnd()}…`;
+  }
+  ctx.fillText(locationText, padX, y0 + Math.round(stripHeight * 0.83));
 
   ctx.textAlign = 'right';
   ctx.fillStyle = '#FDE68A';
@@ -232,12 +233,8 @@ export function burnGeoWatermarkOnCanvas(
   ctx.fillText(timestampStr, width - padX, y0 + Math.round(stripHeight * 0.56));
 
   ctx.fillStyle = '#94A3B8';
-  ctx.font = `500 ${Math.max(10, metaSize - 1)}px "JetBrains Mono", monospace`;
-  ctx.fillText(
-    'NAMMACIVIC OS · LIVE GEO-PROOF',
-    width - padX,
-    y0 + Math.round(stripHeight * 0.83),
-  );
+  ctx.font = `500 ${brandFontSize}px "JetBrains Mono", monospace`;
+  ctx.fillText(brandText, width - padX, y0 + Math.round(stripHeight * 0.83));
   ctx.textAlign = 'left';
 }
 
@@ -257,10 +254,11 @@ export function createWatermarkedCaptureFromSource(
 ) {
   const sw = Math.max(1, Number(sourceWidth || source?.videoWidth || source?.width || 800));
   const sh = Math.max(1, Number(sourceHeight || source?.videoHeight || source?.height || 520));
-  const maxDim = 1024;
+  const _dprCap = getSafeDpr(1.5);
+  const maxDim = Math.round(480 * (_dprCap >= 1 ? 1 : 1));
   const scale = Math.min(1, maxDim / Math.max(sw, sh));
-  const outW = Math.max(320, Math.round(sw * scale));
-  const outH = Math.max(240, Math.round(sh * scale));
+  const outW = Math.max(240, Math.round(sw * scale));
+  const outH = Math.max(180, Math.round(sh * scale));
 
   const safeLat = Number.isFinite(Number(gpsSnapshot?.lat)) ? Number(gpsSnapshot.lat) : 12.9716;
   const safeLng = Number.isFinite(Number(gpsSnapshot?.lng)) ? Number(gpsSnapshot.lng) : 77.6412;
@@ -333,27 +331,134 @@ export function createWatermarkedCaptureFromSource(
 }
 
 /**
- * Loads a File into an HTMLImageElement using ObjectURL (fast, low memory)
- * with a FileReader fallback, then compresses to <= 960px JPEG on an offscreen canvas
- * and computes a deterministic 64-bit perceptual average hash (phash:...).
+ * Releases native ImageBitmap or temporary offscreen canvas allocations promptly
+ * so 12MP-50MP mobile camera uploads keep browser memory well under 50MB.
+ */
+export function releaseLoadedImage(img) {
+  try {
+    if (img && typeof img.close === 'function') {
+      img.close();
+    }
+    if (
+      typeof HTMLCanvasElement !== 'undefined' &&
+      img instanceof HTMLCanvasElement
+    ) {
+      img.width = 0;
+      img.height = 0;
+    }
+    if (
+      typeof HTMLImageElement !== 'undefined' &&
+      img instanceof HTMLImageElement
+    ) {
+      img.src = '';
+    }
+  } catch {
+    // Ignore cleanup errors
+  }
+}
+
+function stepDownImageToCanvas(image, maxDim = 640) {
+  const sw = Math.max(1, Number(image.naturalWidth || image.width || 640));
+  const sh = Math.max(1, Number(image.naturalHeight || image.height || 480));
+  if (Math.max(sw, sh) <= maxDim) {
+    return image;
+  }
+
+  let curSource = image;
+  let curW = sw;
+  let curH = sh;
+  let tempCanvas = null;
+
+  try {
+    // Halve iteratively for high-res images so GPU textures stay tiny
+    while (Math.max(curW, curH) > maxDim * 2) {
+      const halfW = Math.max(1, Math.round(curW / 2));
+      const halfH = Math.max(1, Math.round(curH / 2));
+      const next = document.createElement('canvas');
+      next.width = halfW;
+      next.height = halfH;
+      const nCtx = next.getContext('2d');
+      if (!nCtx) {
+        next.width = 0;
+        next.height = 0;
+        break;
+      }
+      nCtx.drawImage(curSource, 0, 0, halfW, halfH);
+      if (tempCanvas) {
+        tempCanvas.width = 0;
+        tempCanvas.height = 0;
+      }
+      tempCanvas = next;
+      curSource = next;
+      curW = halfW;
+      curH = halfH;
+    }
+
+    const scale = Math.min(1, maxDim / Math.max(curW, curH));
+    const finalCanvas = document.createElement('canvas');
+    finalCanvas.width = Math.max(1, Math.round(curW * scale));
+    finalCanvas.height = Math.max(1, Math.round(curH * scale));
+    const fCtx = finalCanvas.getContext('2d');
+    if (fCtx) {
+      fCtx.drawImage(curSource, 0, 0, finalCanvas.width, finalCanvas.height);
+      return finalCanvas;
+    }
+    finalCanvas.width = 0;
+    finalCanvas.height = 0;
+    return curSource;
+  } finally {
+    if (tempCanvas && tempCanvas !== curSource) {
+      tempCanvas.width = 0;
+      tempCanvas.height = 0;
+    }
+  }
+}
+
+/**
+ * Loads a File and immediately downscales to <= 640px via native createImageBitmap
+ * (`resizeWidth: 640`) or step-down canvas resizing, revoking object URLs immediately
+ * so 12MP-50MP mobile camera files do not trigger OOM crashes.
  */
 export async function loadImageFromFile(file) {
   if (!file) throw new Error('No image file provided');
+
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(file, {
+        resizeWidth: 640,
+        resizeQuality: 'medium',
+      });
+      if (bitmap && bitmap.width > 0 && bitmap.height > 0) {
+        return bitmap;
+      }
+      bitmap?.close?.();
+    } catch {
+      // Fallback for browsers without resizeWidth option or non-raster formats
+    }
+  }
 
   if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
     const objectUrl = URL.createObjectURL(file);
     try {
       const img = await new Promise((resolve, reject) => {
         const image = new Image();
-        image.onload = () => resolve(image);
-        image.onerror = () => reject(new Error('Invalid image format'));
+        image.onload = () => {
+          try { URL.revokeObjectURL(objectUrl); } catch {}
+          resolve(image);
+        };
+        image.onerror = () => {
+          try { URL.revokeObjectURL(objectUrl); } catch {}
+          reject(new Error('Invalid image format'));
+        };
         image.src = objectUrl;
       });
-      return img;
+      const scaled = stepDownImageToCanvas(img, 640);
+      if (scaled !== img) {
+        try { img.src = ''; } catch {}
+      }
+      return scaled;
     } catch {
-      // Fall through to FileReader below
-    } finally {
-      URL.revokeObjectURL(objectUrl);
+      try { URL.revokeObjectURL(objectUrl); } catch {}
     }
   }
 
@@ -364,17 +469,22 @@ export async function loadImageFromFile(file) {
     reader.readAsDataURL(file);
   });
 
-  return new Promise((resolve, reject) => {
+  const img = await new Promise((resolve, reject) => {
     const image = new Image();
     image.onload = () => resolve(image);
     image.onerror = () => reject(new Error('Invalid image format'));
     image.src = dataUrl;
   });
+  const scaled = stepDownImageToCanvas(img, 640);
+  if (scaled !== img) {
+    try { img.src = ''; } catch {}
+  }
+  return scaled;
 }
 
-export function encodeCanvasJpegWithLimit(canvas, maxLength = 280000) {
+export function encodeCanvasJpegWithLimit(canvas, maxLength = 75000) {
   let workingCanvas = canvas;
-  const maxDim = 1024;
+  const maxDim = 480;
   if (Math.max(workingCanvas.width, workingCanvas.height) > maxDim) {
     const scale = maxDim / Math.max(workingCanvas.width, workingCanvas.height);
     const resized = document.createElement('canvas');
@@ -397,7 +507,7 @@ export function encodeCanvasJpegWithLimit(canvas, maxLength = 280000) {
   }
 
   const encodeWithSteppedQuality = (targetCanvas) => {
-    const qualities = [0.75, 0.65, 0.55, 0.45, 0.35];
+    const qualities = [0.55, 0.45, 0.35];
     let url = '';
     for (const q of qualities) {
       url = targetCanvas.toDataURL('image/jpeg', q);
@@ -484,10 +594,10 @@ export function computeCanvasAverageHash(source) {
 export async function processFieldPhotoFile(file) {
   const img = await loadImageFromFile(file);
 
-  const maxDim = 1024;
+  const maxDim = 480;
   const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
-  const targetW = Math.max(1, Math.round((img.width || 640) * scale));
-  const targetH = Math.max(1, Math.round((img.height || 480) * scale));
+  const targetW = Math.max(1, Math.round((img.width || 480) * scale));
+  const targetH = Math.max(1, Math.round((img.height || 360) * scale));
 
   const canvas = document.createElement('canvas');
   canvas.width = targetW;
@@ -496,6 +606,7 @@ export async function processFieldPhotoFile(file) {
   if (!ctx) {
     canvas.width = 0;
     canvas.height = 0;
+    releaseLoadedImage(img);
     throw new Error('Canvas 2D context unavailable');
   }
   try {
@@ -509,6 +620,7 @@ export async function processFieldPhotoFile(file) {
       label: file.name || 'field_photo.jpg',
     };
   } finally {
+    releaseLoadedImage(img);
     canvas.width = 0;
     canvas.height = 0;
   }
@@ -537,7 +649,7 @@ export function createSampleFieldPhoto({
     };
   }
 
-  const nonce = `${Date.now().toString(16)}${Math.floor(1000 + Math.random() * 8999).toString(16)}`;
+  const nonce = `${Date.now().toString(16)}${safeRandomHex(4).toLowerCase()}`;
   const paddedHex = nonce.slice(-16).padStart(16, 'a');
   const svgMode =
     category === 'CD_DEBRIS'

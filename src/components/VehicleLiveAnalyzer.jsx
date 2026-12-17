@@ -25,6 +25,7 @@ import {
   formatIstDateTime,
   generateEvidenceId,
   loadImageFromFile,
+  releaseLoadedImage,
 } from '../utils/imageFingerprint';
 import {
   formatCoordsDisplay,
@@ -33,13 +34,14 @@ import {
   reverseGeocodeCoords,
 } from '../utils/liveLocation';
 import { distanceMeters, formatCategoryLabel } from '../utils/spatial';
+import { getSafeDpr, safeId } from '../utils/mobileSafe';
 
 const SAMPLE_INTERVAL_MS = 2500;
 const MIN_MOVE_METERS = 15;
 const DEDUP_RADIUS_METERS = 40;
 const CONFIDENCE_THRESHOLD = 0.75;
-const MAX_FRAME_DIM = 640;
-const JPEG_QUALITY = 0.65;
+const MAX_FRAME_DIM = 480;
+const JPEG_QUALITY = 0.55;
 
 function playConfirmationBeep(isNewPin = true) {
   try {
@@ -316,19 +318,27 @@ export default function VehicleLiveAnalyzer() {
   );
 
   const stopCameraAndGps = useCallback(() => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
+    try {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+      }
+    } catch {
       streamRef.current = null;
     }
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
-    if (
-      gpsWatchIdRef.current !== null &&
-      typeof navigator !== 'undefined' &&
-      navigator.geolocation?.clearWatch
-    ) {
-      navigator.geolocation.clearWatch(gpsWatchIdRef.current);
+    try {
+      if (
+        gpsWatchIdRef.current !== null &&
+        typeof navigator !== 'undefined' &&
+        navigator.geolocation?.clearWatch
+      ) {
+        navigator.geolocation.clearWatch(gpsWatchIdRef.current);
+        gpsWatchIdRef.current = null;
+      }
+    } catch {
       gpsWatchIdRef.current = null;
     }
     if (canvasRef.current) {
@@ -351,8 +361,8 @@ export default function VehicleLiveAnalyzer() {
     setGpsError(null);
 
     if (!isSecureOriginForDeviceSensors()) {
-      setCameraError('Live camera & GPS require HTTPS or localhost.');
-    } else if (navigator.mediaDevices?.getUserMedia) {
+      setCameraError('Camera requires HTTPS or localhost — use Upload Photo below.');
+    } else if (typeof navigator !== 'undefined' && navigator?.mediaDevices?.getUserMedia) {
       try {
         let stream;
         try {
@@ -374,62 +384,74 @@ export default function VehicleLiveAnalyzer() {
         setCameraReady(true);
       } catch (err) {
         setCameraError(
-          err?.name === 'NotAllowedError'
-            ? 'Camera permission denied. You can still upload a test frame below.'
-            : 'No rear/web camera detected. Use Upload Test Frame below.',
+          err?.name === 'SecurityError'
+            ? 'Camera requires HTTPS or localhost — use Upload Photo below.'
+            : err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError'
+              ? 'Camera permission denied — use Upload Photo below.'
+              : err?.name === 'NotFoundError' || err?.name === 'DevicesNotFoundError'
+                ? 'No camera device found — use Upload Photo below.'
+                : 'No live camera detected — use Upload Photo below.',
         );
       }
     } else {
-      setCameraError('Browser camera API unavailable. Use Upload Test Frame below.');
+      setCameraError('Camera requires HTTPS or localhost — use Upload Photo below.');
     }
 
-    if (navigator.geolocation?.watchPosition && isSecureOriginForDeviceSensors()) {
-      gpsWatchIdRef.current = navigator.geolocation.watchPosition(
-        (pos) => {
-          const lat = Number(pos.coords.latitude.toFixed(6));
-          const lng = Number(pos.coords.longitude.toFixed(6));
-          const accuracy = Math.round(pos.coords.accuracy || 12);
-          const nowMs = Date.now();
+    if (
+      typeof navigator !== 'undefined' &&
+      navigator?.geolocation?.watchPosition &&
+      isSecureOriginForDeviceSensors()
+    ) {
+      try {
+        gpsWatchIdRef.current = navigator.geolocation.watchPosition(
+          (pos) => {
+            const lat = Number(pos.coords.latitude.toFixed(6));
+            const lng = Number(pos.coords.longitude.toFixed(6));
+            const accuracy = Math.round(pos.coords.accuracy || 12);
+            const nowMs = Date.now();
 
-          let computedKmh = 0;
-          if (typeof pos.coords.speed === 'number' && Number.isFinite(pos.coords.speed)) {
-            computedKmh = Math.max(0, Math.round(pos.coords.speed * 3.6));
-          } else if (prevGpsFixRef.current) {
-            const distM = distanceMeters(
-              prevGpsFixRef.current.lat,
-              prevGpsFixRef.current.lng,
+            let computedKmh = 0;
+            if (typeof pos.coords.speed === 'number' && Number.isFinite(pos.coords.speed)) {
+              computedKmh = Math.max(0, Math.round(pos.coords.speed * 3.6));
+            } else if (prevGpsFixRef.current) {
+              const distM = distanceMeters(
+                prevGpsFixRef.current.lat,
+                prevGpsFixRef.current.lng,
+                lat,
+                lng,
+              );
+              const dtSec = Math.max(0.5, (nowMs - prevGpsFixRef.current.ts) / 1000);
+              computedKmh = Math.round((distM / dtSec) * 3.6);
+            }
+
+            prevGpsFixRef.current = { lat, lng, ts: nowMs };
+            setSpeedKmh(computedKmh);
+
+            const fix = {
               lat,
               lng,
+              accuracyMeters: accuracy,
+              source: 'LIVE_GPS',
+              updatedAtMs: nowMs,
+            };
+            setGpsFix(fix);
+            setGpsError(null);
+            setLiveUserLocation(fix);
+          },
+          (err) => {
+            setGpsError(
+              err?.code === 1
+                ? 'GPS permission denied — using Bengaluru fallback on Force Scan.'
+                : 'Waiting for GPS satellite lock...',
             );
-            const dtSec = Math.max(0.5, (nowMs - prevGpsFixRef.current.ts) / 1000);
-            computedKmh = Math.round((distM / dtSec) * 3.6);
-          }
-
-          prevGpsFixRef.current = { lat, lng, ts: nowMs };
-          setSpeedKmh(computedKmh);
-
-          const fix = {
-            lat,
-            lng,
-            accuracyMeters: accuracy,
-            source: 'LIVE_GPS',
-            updatedAtMs: nowMs,
-          };
-          setGpsFix(fix);
-          setGpsError(null);
-          setLiveUserLocation(fix);
-        },
-        (err) => {
-          setGpsError(
-            err?.code === 1
-              ? 'GPS permission denied — using Bengaluru fallback on Force Scan.'
-              : 'Waiting for GPS satellite lock...',
-          );
-        },
-        { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 },
-      );
+          },
+          { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 },
+        );
+      } catch {
+        setGpsError('Geolocation unavailable on this device.');
+      }
     } else {
-      setGpsError('Geolocation unavailable on this device.');
+      setGpsError('GPS requires HTTPS or localhost — using Bengaluru fallback.');
     }
 
     setIsRunning(true);
@@ -469,7 +491,9 @@ export default function VehicleLiveAnalyzer() {
       setScanState('ANALYZING');
 
       try {
-        const scale = Math.min(1, MAX_FRAME_DIM / Math.max(sw, sh));
+        const _dprCap = getSafeDpr(1.5);
+        const targetCap = Math.round(MAX_FRAME_DIM * (_dprCap >= 1 ? 1 : 1));
+        const scale = Math.min(1, targetCap / Math.max(sw, sh));
         const outW = Math.max(160, Math.round(sw * scale));
         const outH = Math.max(120, Math.round(sh * scale));
 
@@ -523,7 +547,7 @@ export default function VehicleLiveAnalyzer() {
             if (soundEnabled) playConfirmationBeep(false);
             setEventLog((prev) => [
               {
-                id: `CONF-${Date.now()}`,
+                id: safeId('conf'),
                 kind: 'CONFIRMED',
                 label: `Confirmed Existing Spot #${nearestOpen.id} (${Math.round(nearestDist)}m away · ${updated?.confirmations || 2}x)`,
                 time: formatIstDateTime(new Date()),
@@ -636,16 +660,19 @@ export default function VehicleLiveAnalyzer() {
     const file = event.target?.files?.[0];
     if (event.target) event.target.value = '';
     if (!file) return;
+    let img = null;
     try {
-      const img = await loadImageFromFile(file);
+      img = await loadImageFromFile(file);
       await executeFrameScan(img, { forced: true });
     } catch {
       setCameraError('Could not load uploaded test frame.');
+    } finally {
+      releaseLoadedImage(img);
     }
   };
 
   return (
-    <div className="space-y-3">
+    <div className="min-h-[100dvh] space-y-3">
       {/* Header */}
       <div className="flex items-start justify-between gap-2 border-b border-[#E8EAED] pb-3">
         <div>
@@ -653,7 +680,7 @@ export default function VehicleLiveAnalyzer() {
             Vehicle Live AI Dashcam
           </h1>
           <div className="font-mono-data text-[11px] text-[#5F6368]">
-            640px JPEG · 2.5s / ≥15m · 40m Dedup
+            480px JPEG · 2.5s / ≥15m · 40m Dedup
           </div>
         </div>
         <button
@@ -796,7 +823,7 @@ export default function VehicleLiveAnalyzer() {
             className="col-span-2 inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/15"
           >
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Scan Photo Frame (Stationary / Desktop Test)</span>
+            <span>Upload Photo (Stationary / HTTP Test)</span>
           </label>
           <input
             id="vehicle-ai-test-frame"

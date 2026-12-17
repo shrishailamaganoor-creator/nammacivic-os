@@ -37,6 +37,14 @@ import {
   scoreToSeverity,
   severityToScore,
 } from '../utils/spatial';
+import {
+  safeCreateBroadcastChannel,
+  safeId,
+  safeRandomHex,
+  safeStorageGet,
+  safeStorageRemove,
+  safeStorageSet,
+} from '../utils/mobileSafe';
 
 export const CIVIC_STORAGE_KEY = 'nammacivic_os_store_v2';
 export const LEGACY_STORAGE_KEY = 'nammacivic_os_state_v1';
@@ -271,25 +279,9 @@ function sanitizeReportPayload(record, userUid, { isCreate = false } = {}) {
   return stripUndefinedFields(picked);
 }
 
-function generateRandomHex(len = 4) {
-  try {
-    const bytes = new Uint8Array(Math.ceil(len / 2));
-    window.crypto.getRandomValues(bytes);
-    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0'))
-      .join('')
-      .slice(0, len)
-      .toUpperCase();
-  } catch {
-    return Math.floor(1000 + Math.random() * 9000)
-      .toString(16)
-      .toUpperCase()
-      .slice(0, len);
-  }
-}
-
 function loadOrCreateDeviceProfile() {
   try {
-    const raw = window.localStorage.getItem(DEVICE_PROFILE_KEY);
+    const raw = safeStorageGet(DEVICE_PROFILE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed?.deviceId && parsed?.alias) return parsed;
@@ -297,30 +289,22 @@ function loadOrCreateDeviceProfile() {
   } catch {
     // Ignore storage errors
   }
-  const hex = generateRandomHex(4);
+  const hex = safeRandomHex(4);
   const profile = {
     deviceId: `BLR-${hex}`,
     alias: `Citizen #${hex}`,
     createdAt: new Date().toISOString(),
   };
-  try {
-    window.localStorage.setItem(DEVICE_PROFILE_KEY, JSON.stringify(profile));
-  } catch {
-    // Ignore storage errors
-  }
+  safeStorageSet(DEVICE_PROFILE_KEY, JSON.stringify(profile));
   return profile;
 }
 
 function loadSavedPersona() {
-  try {
-    const saved = window.localStorage.getItem(USER_ROLE_STORAGE_KEY);
-    if (saved === 'CITIZEN' || saved === 'BBMP_FLEET' || saved === 'GOVT_COMMAND') {
-      return saved;
-    }
-    if (saved === 'OFFICIAL') return 'GOVT_COMMAND';
-  } catch {
-    // Ignore storage errors
+  const saved = safeStorageGet(USER_ROLE_STORAGE_KEY);
+  if (saved === 'CITIZEN' || saved === 'BBMP_FLEET' || saved === 'GOVT_COMMAND') {
+    return saved;
   }
+  if (saved === 'OFFICIAL') return 'GOVT_COMMAND';
   return null;
 }
 
@@ -338,7 +322,7 @@ function getEmptyStoreState() {
 
 function loadPersistedState() {
   try {
-    const raw = window.localStorage.getItem(CIVIC_STORAGE_KEY);
+    const raw = safeStorageGet(CIVIC_STORAGE_KEY);
     if (!raw) return getEmptyStoreState();
     const parsed = JSON.parse(raw);
     if (!parsed || !Array.isArray(parsed.reports)) {
@@ -404,7 +388,7 @@ export function CivicStoreProvider({ children }) {
   );
 
   const [deviceProfile] = useState(loadOrCreateDeviceProfile);
-  const tabIdRef = useRef(generateRandomHex(6));
+  const tabIdRef = useRef(safeRandomHex(6));
   const [firebaseUid, setFirebaseUid] = useState(null);
   const [cloudSyncState, setCloudSyncState] = useState(
     isFirebaseConfigured ? 'CONNECTING' : 'LOCAL_TAB_SYNC',
@@ -449,12 +433,8 @@ export function CivicStoreProvider({ children }) {
   const [showSatLabels, setShowSatLabels] = useState(true);
   const [councillorModalTarget, setCouncillorModalTarget] = useState(null);
   const [langMode, setLangMode] = useState(() => {
-    try {
-      const saved = window.localStorage.getItem('nammacivic_lang_mode');
-      if (saved === 'EN' || saved === 'KN') return saved;
-    } catch {
-      // Ignore storage errors
-    }
+    const saved = safeStorageGet('nammacivic_lang_mode');
+    if (saved === 'EN' || saved === 'KN') return saved;
     return 'EN';
   });
   const [browserOnline, setBrowserOnline] = useState(() =>
@@ -488,11 +468,7 @@ export function CivicStoreProvider({ children }) {
     ) {
       return;
     }
-    try {
-      window.localStorage.setItem(USER_ROLE_STORAGE_KEY, persona);
-    } catch {
-      // Ignore storage errors
-    }
+    safeStorageSet(USER_ROLE_STORAGE_KEY, persona);
     setUserPersona(persona);
     setActiveRoleState(getDefaultTabForPersona(persona));
     setMobileView('PANEL');
@@ -627,31 +603,44 @@ export function CivicStoreProvider({ children }) {
   );
 
   const broadcastStateSync = useCallback((patch) => {
-    if (typeof window === 'undefined' || !('BroadcastChannel' in window)) {
-      return;
-    }
+    const ch = safeCreateBroadcastChannel(SYNC_CHANNEL_NAME);
+    if (!ch) return;
     try {
-      const ch = new window.BroadcastChannel(SYNC_CHANNEL_NAME);
       ch.postMessage({ tabId: tabIdRef.current, patch });
-      ch.close();
     } catch {
-      // Ignore BroadcastChannel errors
+      // Ignore BroadcastChannel postMessage errors
+    } finally {
+      try {
+        ch.close();
+      } catch {
+        // Ignore close errors
+      }
     }
   }, []);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem('nammacivic_lang_mode', langMode);
-    } catch {
-      // Ignore storage errors
-    }
+    safeStorageSet('nammacivic_lang_mode', langMode);
   }, [langMode]);
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(CIVIC_STORAGE_KEY, JSON.stringify(civicState));
+      const serialized = JSON.stringify(civicState);
+      if (!safeStorageSet(CIVIC_STORAGE_KEY, serialized)) {
+        // Quota exceeded on mobile: trim corroborationPhotos & older binary photos cleanly
+        const compactState = {
+          ...civicState,
+          reports: civicState.reports.slice(0, 60).map((r, idx) => ({
+            ...r,
+            corroborationPhotos: undefined,
+            afterPhoto: idx < 15 ? r.afterPhoto : null,
+            photoUrl: idx < 25 ? r.photoUrl : null,
+            beforePhoto: idx < 25 ? r.beforePhoto : null,
+          })),
+        };
+        safeStorageSet(CIVIC_STORAGE_KEY, JSON.stringify(compactState));
+      }
     } catch {
-      // Ignore quota issues
+      // Ignore serialization / quota errors
     }
   }, [civicState]);
 
@@ -687,12 +676,16 @@ export function CivicStoreProvider({ children }) {
       }));
     };
 
-    if ('BroadcastChannel' in window) {
-      channel = new window.BroadcastChannel(SYNC_CHANNEL_NAME);
-      channel.onmessage = (event) => {
-        if (event.data?.tabId === tabIdRef.current) return;
-        applyPatch(event.data?.patch);
-      };
+    channel = safeCreateBroadcastChannel(SYNC_CHANNEL_NAME);
+    if (channel) {
+      try {
+        channel.onmessage = (event) => {
+          if (event.data?.tabId === tabIdRef.current) return;
+          applyPatch(event.data?.patch);
+        };
+      } catch {
+        // Ignore restricted BroadcastChannel listener
+      }
     }
 
     const onStorage = (event) => {
@@ -706,12 +699,16 @@ export function CivicStoreProvider({ children }) {
     window.addEventListener('storage', onStorage);
 
     return () => {
-      if (channel) channel.close();
+      try {
+        if (channel) channel.close();
+      } catch {
+        // Ignore BroadcastChannel close error
+      }
       window.removeEventListener('storage', onStorage);
     };
   }, []);
 
-  // Firestore real-time subscription (NO dummy auto-seeding)
+  // Firestore real-time subscription (NO dummy auto-seeding, safe local fallback on mobile errors)
   useEffect(() => {
     if (!isFirebaseConfigured || !db || !effectiveOnline) {
       return undefined;
@@ -722,100 +719,124 @@ export function CivicStoreProvider({ children }) {
     let unsubShared = () => {};
     let cancelled = false;
 
-    ensureFirebaseSession().then((user) => {
-      if (cancelled) return;
-      if (user?.uid) {
-        setFirebaseUid(user.uid);
-        setCloudSyncState('CLOUD_LIVE');
-        setCloudSyncError(null);
-      } else {
-        setCloudSyncState('AUTH_REQUIRED');
-        setCloudSyncError(
-          getLastFirebaseAuthError() ||
-            'Enable Anonymous Sign-In in Firebase Console to sync reports.',
-        );
-        return;
-      }
-
-      const reportsQ = query(
-        collection(db, 'civic_reports'),
-        orderBy('createdAt', 'desc'),
-        limit(200),
-      );
-      unsubReports = onSnapshot(
-        reportsQ,
-        (snapshot) => {
-          const remoteReports = snapshot.docs
-            .map((d) => normalizeReport({ ...d.data(), id: d.id }))
-            .filter(Boolean);
-          if (remoteReports.length > 0) {
-            setCivicState((prev) => ({
-              ...prev,
-              reports: mergeByIdDesc(remoteReports, prev.reports, 'timestamp'),
-            }));
-          }
+    ensureFirebaseSession()
+      .then((user) => {
+        if (cancelled) return;
+        if (user?.uid) {
+          setFirebaseUid(user.uid);
           setCloudSyncState('CLOUD_LIVE');
-        },
-        (err) => {
+          setCloudSyncError(null);
+        } else {
+          setCloudSyncState('LOCAL_TAB_SYNC');
+          setCloudSyncError(
+            getLastFirebaseAuthError() ||
+              'Cloud sync unavailable — saved locally on device.',
+          );
+          return;
+        }
+
+        try {
+          const reportsQ = query(
+            collection(db, 'civic_reports'),
+            orderBy('createdAt', 'desc'),
+            limit(200),
+          );
+          unsubReports = onSnapshot(
+            reportsQ,
+            (snapshot) => {
+              const remoteReports = snapshot.docs
+                .map((d) => normalizeReport({ ...d.data(), id: d.id }))
+                .filter(Boolean);
+              if (remoteReports.length > 0) {
+                setCivicState((prev) => ({
+                  ...prev,
+                  reports: mergeByIdDesc(remoteReports, prev.reports, 'timestamp'),
+                }));
+              }
+              setCloudSyncState('CLOUD_LIVE');
+            },
+            (err) => {
+              setCloudSyncState('LOCAL_TAB_SYNC');
+              reportFirestoreError({
+                operation: 'onSnapshot (query)',
+                path: 'civic_reports',
+                error: err,
+              });
+            },
+          );
+
+          const bwgQ = query(
+            collection(db, 'civic_bwg_logs'),
+            orderBy('loggedAt', 'desc'),
+            limit(100),
+          );
+          unsubBwg = onSnapshot(
+            bwgQ,
+            (snapshot) => {
+              const remoteBwg = snapshot.docs.map((d) => ({ ...d.data(), id: d.id }));
+              if (remoteBwg.length > 0) {
+                setCivicState((prev) => ({
+                  ...prev,
+                  bwgLogs: mergeByIdDesc(remoteBwg, prev.bwgLogs, 'loggedAt'),
+                }));
+              }
+            },
+            () => {
+              setCloudSyncState('LOCAL_TAB_SYNC');
+            },
+          );
+
+          unsubShared = onSnapshot(
+            collection(db, 'civic_shared_state'),
+            (snapshot) => {
+              snapshot.docs.forEach((docSnap) => {
+                const data = docSnap.data();
+                if (docSnap.id === 'clusters' && Array.isArray(data?.approvedClusterIds)) {
+                  setCivicState((prev) => ({
+                    ...prev,
+                    approvedClusterIds: Array.from(
+                      new Set([
+                        ...(prev.approvedClusterIds || []),
+                        ...data.approvedClusterIds,
+                      ]),
+                    ),
+                  }));
+                }
+                if (docSnap.id === 'wardCheckIns' && data?.streetCheckIns) {
+                  setCivicState((prev) => ({
+                    ...prev,
+                    streetCheckIns: {
+                      ...(prev.streetCheckIns || {}),
+                      ...data.streetCheckIns,
+                    },
+                  }));
+                }
+              });
+            },
+            () => {
+              setCloudSyncState('LOCAL_TAB_SYNC');
+            },
+          );
+        } catch (err) {
           setCloudSyncState('LOCAL_TAB_SYNC');
           reportFirestoreError({
-            operation: 'onSnapshot (query)',
+            operation: 'subscribe (firestore)',
             path: 'civic_reports',
             error: err,
           });
-        },
-      );
-
-      const bwgQ = query(
-        collection(db, 'civic_bwg_logs'),
-        orderBy('loggedAt', 'desc'),
-        limit(100),
-      );
-      unsubBwg = onSnapshot(bwgQ, (snapshot) => {
-        const remoteBwg = snapshot.docs.map((d) => ({ ...d.data(), id: d.id }));
-        if (remoteBwg.length > 0) {
-          setCivicState((prev) => ({
-            ...prev,
-            bwgLogs: mergeByIdDesc(remoteBwg, prev.bwgLogs, 'loggedAt'),
-          }));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCloudSyncState('LOCAL_TAB_SYNC');
         }
       });
 
-      unsubShared = onSnapshot(
-        collection(db, 'civic_shared_state'),
-        (snapshot) => {
-          snapshot.docs.forEach((docSnap) => {
-            const data = docSnap.data();
-            if (docSnap.id === 'clusters' && Array.isArray(data?.approvedClusterIds)) {
-              setCivicState((prev) => ({
-                ...prev,
-                approvedClusterIds: Array.from(
-                  new Set([
-                    ...(prev.approvedClusterIds || []),
-                    ...data.approvedClusterIds,
-                  ]),
-                ),
-              }));
-            }
-            if (docSnap.id === 'wardCheckIns' && data?.streetCheckIns) {
-              setCivicState((prev) => ({
-                ...prev,
-                streetCheckIns: {
-                  ...(prev.streetCheckIns || {}),
-                  ...data.streetCheckIns,
-                },
-              }));
-            }
-          });
-        },
-      );
-    });
-
     return () => {
       cancelled = true;
-      unsubReports();
-      unsubBwg();
-      unsubShared();
+      try { unsubReports(); } catch {}
+      try { unsubBwg(); } catch {}
+      try { unsubShared(); } catch {}
     };
   }, [effectiveOnline, reportFirestoreError]);
 
@@ -846,7 +867,7 @@ export function CivicStoreProvider({ children }) {
     syncedRecords.forEach((rec) => syncReportToCloud(rec, { isCreate: true }));
     broadcastStateSync({ reports: syncedRecords });
     setUndoToast({
-      id: `offline-sync-${Date.now()}`,
+      id: safeId('offline-sync'),
       message: `Synced ${queuedCount} Offline Report${queuedCount > 1 ? 's' : ''}`,
       detail: 'Evidence packets committed to civic store',
     });
@@ -979,19 +1000,15 @@ export function CivicStoreProvider({ children }) {
     broadcastStateSync({ reports: sampleReports });
     sampleReports.forEach((rep) => syncReportToCloud(rep, { isCreate: true }));
     setUndoToast({
-      id: `sample-load-${Date.now()}`,
+      id: safeId('sample-load'),
       message: `Loaded ${sampleReports.length} Bengaluru Field Reports`,
       detail: 'All maps, clusters, allocations & AI policies computed live',
     });
   }, [broadcastStateSync, syncReportToCloud]);
 
   const clearAllData = useCallback(() => {
-    try {
-      window.localStorage.removeItem(CIVIC_STORAGE_KEY);
-      window.localStorage.removeItem(LEGACY_STORAGE_KEY);
-    } catch {
-      // Ignore storage removal errors
-    }
+    safeStorageRemove(CIVIC_STORAGE_KEY);
+    safeStorageRemove(LEGACY_STORAGE_KEY);
     setCivicState(getEmptyStoreState());
     setSelectedWard('ALL');
     setSelectedEntity(null);
@@ -1042,7 +1059,7 @@ export function CivicStoreProvider({ children }) {
             prevCorroborations.some((c) => c?.photoUrl === incomingPhoto.photoUrl);
           if (!alreadyAttached) {
             const addedEntry = {
-              id: `COR-${Date.now().toString(36)}`,
+              id: safeId('cor'),
               photoUrl: incomingPhoto.photoUrl,
               imageHash: incomingPhoto.imageHash || null,
               addedAt: incomingPhoto.capturedAtIso || getLocalIsoTimestamp(),
@@ -1092,7 +1109,7 @@ export function CivicStoreProvider({ children }) {
 
       if (options.enableUndo) {
         setUndoToast({
-          id: `undo-upvote-${reportId}-${Date.now()}`,
+          id: safeId(`undo-upvote-${reportId}`),
           message:
             options.toastMessage || `Confirmed #${reportId} (+1 priority)`,
           detail: target.address || 'Corroborated existing spot',
@@ -1133,7 +1150,7 @@ export function CivicStoreProvider({ children }) {
       const timestamp = getLocalIsoTimestamp();
       const newId =
         reportInput.id ||
-        `NC-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+        `NC-${new Date().getFullYear()}-${safeId('nc').slice(-6).toUpperCase()}`;
       const shouldQueueOffline = Boolean(options.queueIfOffline && !effectiveOnline);
 
       const record = normalizeReport({
@@ -1209,7 +1226,7 @@ export function CivicStoreProvider({ children }) {
       const hashHex = Date.now().toString(16).slice(-12).padStart(16, 'e');
       const timestamp = getLocalIsoTimestamp();
       const shouldQueueOffline = !effectiveOnline;
-      const newId = `NC-EXP-${Math.floor(1000 + Math.random() * 9000)}`;
+      const newId = `NC-EXP-${safeId('exp').slice(-6).toUpperCase()}`;
 
       const record = normalizeReport({
         id: newId,
@@ -1370,7 +1387,7 @@ export function CivicStoreProvider({ children }) {
       });
 
       setUndoToast({
-        id: `undo-bin-${clusterId}-${Date.now()}`,
+        id: safeId(`undo-bin-${clusterId}`),
         message: `Approved Smart Bin at ${anchorStreet || wardName}`,
         detail: `${wardName} dustbin pin marked BIN_APPROVED`,
         onUndo: () => {
@@ -1430,7 +1447,7 @@ export function CivicStoreProvider({ children }) {
       }
 
       setUndoToast({
-        id: `undo-relapse-${reportId}-${Date.now()}`,
+        id: safeId(`undo-relapse-${reportId}`),
         message:
           nextRecurrence >= 2
             ? `Chronic Watchlist (#${reportId})`
@@ -1487,7 +1504,7 @@ export function CivicStoreProvider({ children }) {
     (logInput) => {
       const loggedAt = getLocalIsoTimestamp();
       const record = {
-        id: `BWG-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
+        id: `BWG-${new Date().getFullYear()}-${safeId('bwg').slice(-5).toUpperCase()}`,
         loggedAt,
         createdByDeviceId: deviceProfile.deviceId,
         authorUid: firebaseUid || 'local',

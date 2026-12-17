@@ -248,10 +248,12 @@ function WorkspaceShell() {
           ];
 
   return (
-    <div className="relative h-dvh w-full overflow-hidden bg-[#F4F7FB] text-[#202124] lg:bg-[#F1F3F4]">
+    <div className="relative min-h-[100dvh] h-[100dvh] w-full overflow-hidden bg-[#F4F7FB] text-[#202124] lg:bg-[#F1F3F4]">
       <main
-        className={`fixed right-0 left-0 z-0 lg:inset-0 lg:block lg:h-dvh lg:w-full ${
-          mobileView === 'MAP' ? 'top-[56px] bottom-[62px] block' : 'hidden'
+        className={`fixed top-[56px] right-0 bottom-[62px] left-0 min-h-[320px] lg:inset-0 lg:block lg:min-h-[100dvh] lg:h-[100dvh] lg:w-full ${
+          mobileView === 'MAP'
+            ? 'pointer-events-auto visible z-0 opacity-100'
+            : 'pointer-events-none invisible z-0 opacity-0 lg:pointer-events-auto lg:visible lg:opacity-100'
         }`}
       >
         <ErrorBoundary>
@@ -263,7 +265,7 @@ function WorkspaceShell() {
 
       <aside
         aria-label="Civic governance workspace"
-        className={`fixed top-[56px] right-0 bottom-[62px] left-0 z-20 flex flex-col overflow-hidden bg-[#F4F7FB] text-[#202124] lg:top-0 lg:right-auto lg:bottom-0 lg:left-0 lg:w-[408px] lg:border-r lg:border-[#DADCE0] lg:bg-white lg:shadow-[2px_0_12px_rgba(60,64,67,0.16)] ${
+        className={`fixed top-[56px] right-0 bottom-[62px] left-0 z-20 flex min-h-[320px] flex-col overflow-hidden bg-[#F4F7FB] text-[#202124] lg:top-0 lg:right-auto lg:bottom-0 lg:left-0 lg:min-h-[100dvh] lg:w-[408px] lg:border-r lg:border-[#DADCE0] lg:bg-white lg:shadow-[2px_0_12px_rgba(60,64,67,0.16)] ${
           mobileView === 'PANEL' ? 'flex' : 'hidden lg:flex'
         }`}
       >
