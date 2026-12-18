@@ -38,6 +38,7 @@ import {
   severityToScore,
 } from '../utils/spatial';
 import {
+  isValidCoordPair,
   safeCreateBroadcastChannel,
   safeId,
   safeRandomHex,
@@ -151,64 +152,149 @@ const ALLOWED_REPORT_CLOUD_FIELDS = [
 
 const MAX_REPORT_DOC_PHOTO_CHARS = 880000;
 
-export function normalizeReport(raw) {
-  if (!raw || !raw.id) return null;
-  const lat = Number(raw.lat);
-  const lng = Number(raw.lng);
-  const address = String(raw.address || raw.streetName || 'Bengaluru Pin').slice(0, 240);
-  const ward = String(raw.ward || 'Mahadevapura').slice(0, 100);
-  const wardMeta = BENGALURU_WARDS_GEO.find((w) => w.wardName === ward);
-  const wardNumber = raw.wardNumber ?? wardMeta?.wardNumber ?? 'LIVE';
+function toSafeString(val, fallback = '', maxLen = 240) {
+  if (typeof val === 'string') return val.slice(0, maxLen);
+  if (typeof val === 'number' && Number.isFinite(val)) return String(val).slice(0, maxLen);
+  return fallback;
+}
 
-  let status = raw.status || 'OPEN';
+export function normalizeBwgLog(raw) {
+  if (!raw || typeof raw !== 'object' || !raw.id) return null;
+  const wetKg = Math.max(0, Number(raw.wetKg) || 0);
+  const dryKg = Math.max(0, Number(raw.dryKg) || 0);
+  const sanitaryKg = Math.max(0, Number(raw.sanitaryKg) || 0);
+  const specialKg = Math.max(0, Number(raw.specialKg) || 0);
+  return {
+    id: toSafeString(raw.id, safeId('bwg'), 80),
+    complexName: toSafeString(raw.complexName, 'Apartment Complex BWG', 140),
+    ward: toSafeString(raw.ward, 'Mahadevapura', 100),
+    wetKg,
+    dryKg,
+    sanitaryKg,
+    specialKg,
+    status: toSafeString(raw.status, 'COMPLIANT_4_STREAM', 60),
+    loggedAt: toSafeString(raw.loggedAt, getLocalIsoTimestamp(), 64),
+    createdByDeviceId: toSafeString(raw.createdByDeviceId, '', 80) || undefined,
+    authorUid: toSafeString(raw.authorUid, '', 80) || undefined,
+  };
+}
+
+export function normalizeReport(raw) {
+  if (!raw || typeof raw !== 'object' || !raw.id) return null;
+  const hasCoords = isValidCoordPair(raw.lat, raw.lng);
+  const lat = hasCoords ? Number(raw.lat) : 12.9716;
+  const lng = hasCoords ? Number(raw.lng) : 77.6412;
+  const address = toSafeString(
+    raw.address || raw.streetName,
+    'Bengaluru Pin',
+    240,
+  );
+  const ward = toSafeString(raw.ward, 'Mahadevapura', 100);
+  const wardMeta = BENGALURU_WARDS_GEO.find((w) => w.wardName === ward);
+  const wardNumber =
+    typeof raw.wardNumber === 'number' && Number.isFinite(raw.wardNumber)
+      ? raw.wardNumber
+      : typeof raw.wardNumber === 'string' && raw.wardNumber.trim()
+        ? raw.wardNumber.trim().slice(0, 24)
+        : wardMeta?.wardNumber ?? 'LIVE';
+
+  let status = toSafeString(raw.status, 'OPEN', 32);
   if (status === 'VERIFIED_CLEAN') status = 'RESOLVED';
   if (!['OPEN', 'IN_PROGRESS', 'RESOLVED', 'REJECTED_MIXED'].includes(status)) {
     status = 'OPEN';
   }
 
-  const photoUrl = raw.photoUrl || raw.beforePhoto || null;
-  const timestamp = raw.timestamp || raw.createdAt || getLocalIsoTimestamp();
+  const photoUrl =
+    typeof raw.photoUrl === 'string' && raw.photoUrl.length > 0
+      ? raw.photoUrl
+      : typeof raw.beforePhoto === 'string' && raw.beforePhoto.length > 0
+        ? raw.beforePhoto
+        : null;
+  const afterPhoto =
+    typeof raw.afterPhoto === 'string' && raw.afterPhoto.length > 0
+      ? raw.afterPhoto
+      : null;
+  const rejectionPhoto =
+    typeof raw.rejectionPhoto === 'string' && raw.rejectionPhoto.length > 0
+      ? raw.rejectionPhoto
+      : null;
+
+  const timestamp = toSafeString(raw.timestamp || raw.createdAt, getLocalIsoTimestamp(), 64);
   const severity =
     raw.severity === 'LOW' || raw.severity === 'MEDIUM' || raw.severity === 'HIGH'
       ? raw.severity
       : scoreToSeverity(raw.severityScore);
-  const severityScore = Number.isFinite(Number(raw.severityScore))
-    ? Number(raw.severityScore)
+  const parsedScore = Number(raw.severityScore);
+  const severityScore = Number.isFinite(parsedScore)
+    ? parsedScore
     : severityToScore(severity);
-  const confirmations = Math.max(1, Number(raw.confirmations || raw.upvotes || 1));
+
+  const rawConf = Number(raw.confirmations ?? raw.upvotes ?? 1);
+  const confirmations = Number.isFinite(rawConf) ? Math.max(1, Math.round(rawConf)) : 1;
   const source =
     raw.source === 'BBMP_VEHICLE_LIVE_AI' || raw.source === 'CAMERA_FLAGGED'
       ? 'BBMP_VEHICLE_LIVE_AI'
       : 'CITIZEN';
 
+  const rawSla = Number(raw.slaHoursRemaining ?? 12);
+  const slaHoursRemaining =
+    status === 'RESOLVED' ? 0 : Number.isFinite(rawSla) ? Math.max(0, rawSla) : 12;
+
+  const rawEsc = Number(raw.escalatedToCouncillorCount || 0);
+  const escalatedToCouncillorCount = Number.isFinite(rawEsc) ? Math.max(0, rawEsc) : 0;
+
+  const cleanCorroborations = Array.isArray(raw.corroborationPhotos)
+    ? raw.corroborationPhotos
+        .filter((c) => c && typeof c === 'object' && typeof c.photoUrl === 'string' && c.photoUrl.length > 0)
+        .map((c, idx) => ({
+          id: toSafeString(c.id, `cor-${idx}`, 80),
+          photoUrl: c.photoUrl,
+          imageHash: toSafeString(c.imageHash, '', 80) || null,
+          addedAt: toSafeString(c.addedAt, timestamp, 64),
+          addedByDeviceId: toSafeString(c.addedByDeviceId, '', 80) || null,
+          addedByName: toSafeString(c.addedByName, 'Citizen', 80),
+          gpsSource: toSafeString(c.gpsSource, '', 40) || null,
+          lat: isValidCoordPair(c.lat, c.lng) ? Number(c.lat) : null,
+          lng: isValidCoordPair(c.lat, c.lng) ? Number(c.lng) : null,
+        }))
+    : undefined;
+
   return {
     ...raw,
-    id: String(raw.id),
-    lat: Number.isFinite(lat) ? lat : 12.9716,
-    lng: Number.isFinite(lng) ? lng : 77.6412,
+    id: toSafeString(raw.id, safeId('nc'), 80),
+    lat,
+    lng,
     address,
     streetName: address,
     ward,
     wardNumber,
-    category: raw.category || 'BLACKSPOT',
+    category: toSafeString(raw.category, 'BLACKSPOT', 60),
     severity,
     severityScore,
+    severityReason: toSafeString(raw.severityReason, '', 500) || null,
+    description: toSafeString(raw.description, '', 500) || undefined,
+    rejectionReason: toSafeString(raw.rejectionReason, '', 400) || null,
+    binId: toSafeString(raw.binId, '', 80) || null,
+    voiceTranscript: toSafeString(raw.voiceTranscript, '', 400) || null,
+    imageHash: toSafeString(raw.imageHash, '', 80) || undefined,
+    gpsSource: toSafeString(raw.gpsSource, '', 40) || undefined,
     photoUrl,
     beforePhoto: photoUrl,
-    afterPhoto: raw.afterPhoto || null,
+    afterPhoto,
+    rejectionPhoto,
+    corroborationPhotos: cleanCorroborations,
     status,
     source,
     timestamp,
     createdAt: timestamp,
-    resolvedAt: raw.resolvedAt || null,
+    resolvedAt: toSafeString(raw.resolvedAt, '', 64) || null,
     confirmations,
     upvotes: confirmations,
-    agency: raw.agency || 'BBMP',
-    slaHoursRemaining:
-      status === 'RESOLVED' ? 0 : Number(raw.slaHoursRemaining ?? 12),
-    escalatedToCouncillorCount: Number(raw.escalatedToCouncillorCount || 0),
+    agency: toSafeString(raw.agency, 'BBMP', 40),
+    slaHoursRemaining,
+    escalatedToCouncillorCount,
     officerEmail:
-      raw.officerEmail ||
+      toSafeString(raw.officerEmail, '', 120) ||
       `si.${ward.toLowerCase().replace(/\s+/g, '')}${wardNumber}@bbmp.gov.in`,
   };
 }
@@ -322,24 +408,49 @@ function getEmptyStoreState() {
 
 function loadPersistedState() {
   try {
-    const raw = safeStorageGet(CIVIC_STORAGE_KEY);
+    let raw = safeStorageGet(CIVIC_STORAGE_KEY);
+    if (!raw) {
+      const legacyRaw = safeStorageGet(LEGACY_STORAGE_KEY);
+      if (legacyRaw) {
+        try {
+          const legacyParsed = JSON.parse(legacyRaw);
+          if (legacyParsed && Array.isArray(legacyParsed.reports)) {
+            raw = legacyRaw;
+          }
+        } catch {
+          safeStorageRemove(LEGACY_STORAGE_KEY);
+        }
+      }
+    }
     if (!raw) return getEmptyStoreState();
     const parsed = JSON.parse(raw);
-    if (!parsed || !Array.isArray(parsed.reports)) {
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.reports)) {
       return getEmptyStoreState();
     }
     return {
       reports: parsed.reports.map(normalizeReport).filter(Boolean),
-      bwgLogs: Array.isArray(parsed.bwgLogs) ? parsed.bwgLogs : [],
-      streetCheckIns: parsed.streetCheckIns || {},
+      bwgLogs: Array.isArray(parsed.bwgLogs)
+        ? parsed.bwgLogs.map(normalizeBwgLog).filter(Boolean)
+        : [],
+      streetCheckIns:
+        parsed.streetCheckIns && typeof parsed.streetCheckIns === 'object'
+          ? parsed.streetCheckIns
+          : {},
       approvedClusterIds: Array.isArray(parsed.approvedClusterIds)
-        ? parsed.approvedClusterIds
+        ? parsed.approvedClusterIds.filter((id) => typeof id === 'string')
         : [],
       offlineQueue: [],
-      extortionDailyLog: parsed.extortionDailyLog || null,
-      authSession: parsed.authSession || null,
+      extortionDailyLog:
+        parsed.extortionDailyLog && typeof parsed.extortionDailyLog === 'object'
+          ? parsed.extortionDailyLog
+          : null,
+      authSession:
+        parsed.authSession && typeof parsed.authSession === 'object'
+          ? parsed.authSession
+          : null,
     };
   } catch {
+    safeStorageRemove(CIVIC_STORAGE_KEY);
     return getEmptyStoreState();
   }
 }
@@ -626,18 +737,32 @@ export function CivicStoreProvider({ children }) {
     try {
       const serialized = JSON.stringify(civicState);
       if (!safeStorageSet(CIVIC_STORAGE_KEY, serialized)) {
-        // Quota exceeded on mobile: trim corroborationPhotos & older binary photos cleanly
+        // Quota exceeded on mobile (tier 1): trim corroborationPhotos & older binary photos
         const compactState = {
           ...civicState,
           reports: civicState.reports.slice(0, 60).map((r, idx) => ({
             ...r,
             corroborationPhotos: undefined,
-            afterPhoto: idx < 15 ? r.afterPhoto : null,
-            photoUrl: idx < 25 ? r.photoUrl : null,
-            beforePhoto: idx < 25 ? r.beforePhoto : null,
+            afterPhoto: idx < 10 ? r.afterPhoto : null,
+            photoUrl: idx < 15 ? r.photoUrl : null,
+            beforePhoto: idx < 15 ? r.beforePhoto : null,
           })),
         };
-        safeStorageSet(CIVIC_STORAGE_KEY, JSON.stringify(compactState));
+        if (!safeStorageSet(CIVIC_STORAGE_KEY, JSON.stringify(compactState))) {
+          // Tier 2: save essential metadata without inline binary photos so reports never vanish
+          const metaOnlyState = {
+            ...civicState,
+            reports: civicState.reports.slice(0, 80).map((r) => ({
+              ...r,
+              corroborationPhotos: undefined,
+              afterPhoto: null,
+              photoUrl: null,
+              beforePhoto: null,
+              rejectionPhoto: null,
+            })),
+          };
+          safeStorageSet(CIVIC_STORAGE_KEY, JSON.stringify(metaOnlyState));
+        }
       }
     } catch {
       // Ignore serialization / quota errors
@@ -649,7 +774,7 @@ export function CivicStoreProvider({ children }) {
     let channel = null;
 
     const applyPatch = (patch) => {
-      if (!patch) return;
+      if (!patch || typeof patch !== 'object') return;
       setCivicState((prev) => ({
         ...prev,
         reports: Array.isArray(patch.reports)
@@ -660,7 +785,11 @@ export function CivicStoreProvider({ children }) {
             )
           : prev.reports,
         bwgLogs: Array.isArray(patch.bwgLogs)
-          ? mergeByIdDesc(patch.bwgLogs, prev.bwgLogs, 'loggedAt')
+          ? mergeByIdDesc(
+              patch.bwgLogs.map(normalizeBwgLog).filter(Boolean),
+              prev.bwgLogs,
+              'loggedAt',
+            )
           : prev.bwgLogs,
         approvedClusterIds: Array.isArray(patch.approvedClusterIds)
           ? Array.from(
@@ -773,7 +902,9 @@ export function CivicStoreProvider({ children }) {
           unsubBwg = onSnapshot(
             bwgQ,
             (snapshot) => {
-              const remoteBwg = snapshot.docs.map((d) => ({ ...d.data(), id: d.id }));
+              const remoteBwg = snapshot.docs
+                .map((d) => normalizeBwgLog({ ...d.data(), id: d.id }))
+                .filter(Boolean);
               if (remoteBwg.length > 0) {
                 setCivicState((prev) => ({
                   ...prev,

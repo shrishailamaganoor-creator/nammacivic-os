@@ -121,8 +121,40 @@ export function getSafeDpr(maxCap = 1.5) {
 
 export function isBenignBrowserWarning(message) {
   const msg = String(message || '').toLowerCase();
+  return msg.includes('resizeobserver loop');
+}
+
+export function isValidCoordPair(lat, lng) {
+  if (
+    lat === null ||
+    lat === '' ||
+    lat === undefined ||
+    lng === null ||
+    lng === '' ||
+    lng === undefined
+  ) {
+    return false;
+  }
+  const numLat = Number(lat);
+  const numLng = Number(lng);
   return (
-    msg.includes('resizeobserver loop') ||
-    msg.includes('script error.')
+    Number.isFinite(numLat) &&
+    Number.isFinite(numLng) &&
+    Math.abs(numLat) <= 90 &&
+    Math.abs(numLng) <= 180
   );
+}
+
+export function safeToFixed(val, decimals = 5, fallback = 0) {
+  const num = Number(val);
+  return (Number.isFinite(num) ? num : fallback).toFixed(decimals);
+}
+
+export function escapeHtmlText(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }

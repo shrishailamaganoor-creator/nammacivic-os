@@ -387,10 +387,23 @@ function GeoCameraModalInner({
 
     initCamera();
 
+    // Failsafe if getUserMedia hangs silently in an in-app mobile WebView
+    const initTimeout = window.setTimeout(() => {
+      if (!isMounted || streamRef.current) return;
+      setCameraMode((prev) => {
+        if (prev !== 'INITIALIZING') return prev;
+        setCameraError(
+          'Camera viewfinder timed out — tap Open Phone Camera App or Upload File below.',
+        );
+        return 'UNAVAILABLE';
+      });
+    }, 4500);
+
     const videoElForCleanup = videoRef.current;
     return () => {
       isMounted = false;
       isMountedRef.current = false;
+      window.clearTimeout(initTimeout);
       if (activeStream) {
         activeStream.getTracks().forEach((track) => track.stop());
         activeStream = null;

@@ -46,7 +46,7 @@ export function WardSeriousnessChart({ wards = [], onSelectWard }) {
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
   const groupW = plotW / wards.length;
-  const barW = Math.min(16, Math.floor((groupW - 12) / 2));
+  const barW = Math.max(4, Math.min(16, Math.floor((groupW - 12) / 2)));
   const activeWard = hoveredIdx !== null ? wards[hoveredIdx] : null;
 
   return (

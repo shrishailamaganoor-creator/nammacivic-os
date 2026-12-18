@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import QRCode from 'qrcode';
 import { Check, Copy, ExternalLink, Smartphone, X } from 'lucide-react';
+import { copyTextToClipboard } from '../utils/whatsappShare';
 
 const LIVE_DEMO_URL =
   'https://shrishailamaganoor-creator.github.io/nammacivic-os/';
@@ -42,12 +43,10 @@ export default function PhoneQrModal({ isOpen, onClose }) {
   if (!isOpen) return null;
 
   const handleCopyUrl = async () => {
-    try {
-      await navigator.clipboard.writeText(LIVE_DEMO_URL);
+    const ok = await copyTextToClipboard(LIVE_DEMO_URL);
+    if (ok) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Ignore clipboard permission errors
     }
   };
 

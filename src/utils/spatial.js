@@ -5,6 +5,8 @@ import {
   point as turfPoint,
 } from '@turf/turf';
 
+import { isValidCoordPair } from './mobileSafe.js';
+
 const CLUSTER_RADIUS_METERS = 150;
 const MIN_CLUSTER_PINS = 2;
 
@@ -35,19 +37,33 @@ export function getLocalIsoTimestamp(date = new Date()) {
 }
 
 export function distanceMeters(lat1, lng1, lat2, lng2) {
-  return turfDistance(
-    turfPoint([Number(lng1), Number(lat1)]),
-    turfPoint([Number(lng2), Number(lat2)]),
-    { units: 'meters' },
-  );
+  if (!isValidCoordPair(lat1, lng1) || !isValidCoordPair(lat2, lng2)) {
+    return Infinity;
+  }
+  try {
+    return turfDistance(
+      turfPoint([Number(lng1), Number(lat1)]),
+      turfPoint([Number(lng2), Number(lat2)]),
+      { units: 'meters' },
+    );
+  } catch {
+    return Infinity;
+  }
 }
 
 export function distanceKilometers(lat1, lng1, lat2, lng2) {
-  return turfDistance(
-    turfPoint([Number(lng1), Number(lat1)]),
-    turfPoint([Number(lng2), Number(lat2)]),
-    { units: 'kilometers' },
-  );
+  if (!isValidCoordPair(lat1, lng1) || !isValidCoordPair(lat2, lng2)) {
+    return Infinity;
+  }
+  try {
+    return turfDistance(
+      turfPoint([Number(lng1), Number(lat1)]),
+      turfPoint([Number(lng2), Number(lat2)]),
+      { units: 'kilometers' },
+    );
+  } catch {
+    return Infinity;
+  }
 }
 
 export function formatDistanceCompact(meters) {
@@ -361,16 +377,23 @@ export function computeIssueHotspotClusters(
   reports,
   { radiusMeters = 350, minPoints = 2 } = {},
 ) {
-  const candidates = (reports || []).filter((r) => r.status === 'OPEN');
+  const candidates = (reports || []).filter(
+    (r) => r?.status === 'OPEN' && isValidCoordPair(r?.lat, r?.lng),
+  );
   if (candidates.length < minPoints) return [];
 
-  const fc = featureCollection(
-    candidates.map((r) => turfPoint([Number(r.lng), Number(r.lat)], { report: r })),
-  );
-  const clustered = clustersDbscan(fc, radiusMeters / 1000, {
-    units: 'kilometers',
-    minPoints,
-  });
+  let clustered;
+  try {
+    const fc = featureCollection(
+      candidates.map((r) => turfPoint([Number(r.lng), Number(r.lat)], { report: r })),
+    );
+    clustered = clustersDbscan(fc, radiusMeters / 1000, {
+      units: 'kilometers',
+      minPoints,
+    });
+  } catch {
+    return [];
+  }
 
   const groups = new Map();
   for (const feature of clustered.features) {
@@ -434,13 +457,19 @@ export function formatIstTime(isoString) {
   if (!isoString) return '—';
   const date = new Date(isoString);
   if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleTimeString('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-    timeZone: 'Asia/Kolkata',
-  });
+  try {
+    return date.toLocaleTimeString('en-IN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+      timeZone: 'Asia/Kolkata',
+    });
+  } catch {
+    const ist = new Date(date.getTime() + 330 * 60000);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${pad(ist.getUTCHours())}:${pad(ist.getUTCMinutes())}:${pad(ist.getUTCSeconds())}`;
+  }
 }
 
 export function formatCategoryLabel(category) {
@@ -484,12 +513,21 @@ export function formatResolutionDuration(createdAt, resolvedAt) {
 
 export function computeWardBounds(ward, reports = []) {
   const points = [];
-  if (ward?.center) points.push(ward.center);
+  if (Array.isArray(ward?.center) && isValidCoordPair(ward.center[0], ward.center[1])) {
+    points.push([Number(ward.center[0]), Number(ward.center[1])]);
+  }
 
   for (const r of reports) {
-    if (r.ward === ward.wardName) {
+    if (r?.ward === ward?.wardName && isValidCoordPair(r.lat, r.lng)) {
       points.push([Number(r.lat), Number(r.lng)]);
     }
+  }
+
+  if (points.length === 0) {
+    return [
+      [12.926, 77.586],
+      [12.938, 77.598],
+    ];
   }
 
   let minLat = Infinity;
@@ -618,6 +656,7 @@ export function detectWardAndStreetFromCoords(
 export function getSpreadMarkerPositions(reports = []) {
   const buckets = new Map();
   for (const r of reports) {
+    if (!r?.id || !isValidCoordPair(r.lat, r.lng)) continue;
     const key = `${Math.round(Number(r.lat) * 3600)}:${Math.round(Number(r.lng) * 3600)}`;
     if (!buckets.has(key)) buckets.set(key, []);
     buckets.get(key).push(r);

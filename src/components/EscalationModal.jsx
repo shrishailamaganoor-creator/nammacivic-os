@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatCategoryLabel } from '../utils/spatial';
+import { copyTextToClipboard } from '../utils/whatsappShare';
 
 export default function EscalationModal({ report, openedAtMs, onClose }) {
   const [copiedType, setCopiedType] = useState(null);
@@ -52,7 +53,7 @@ export default function EscalationModal({ report, openedAtMs, onClose }) {
     const hoursUnresolved = Number.isNaN(createdMs)
       ? 12
       : Math.max(1, Math.round((referenceMs - createdMs) / 3600000));
-    const coordsText = `${report.lat.toFixed(5)}, ${report.lng.toFixed(5)}`;
+    const coordsText = `${Number(report.lat || 12.9716).toFixed(5)}, ${Number(report.lng || 77.6412).toFixed(5)}`;
     const categoryLabel = formatCategoryLabel(report.category);
     const toEmail =
       report.officerEmail ||
@@ -118,12 +119,12 @@ export default function EscalationModal({ report, openedAtMs, onClose }) {
   if (!report || !escalation) return null;
 
   const handleCopy = async (text, kind) => {
-    try {
-      await navigator.clipboard.writeText(text);
+    const copied = await copyTextToClipboard(text);
+    if (copied) {
       setCopyBlocked(false);
       setCopiedType(kind);
       window.setTimeout(() => setCopiedType(null), 2000);
-    } catch {
+    } else {
       setCopyBlocked(true);
     }
   };
@@ -149,15 +150,25 @@ export default function EscalationModal({ report, openedAtMs, onClose }) {
       '====================================================',
     ].join('\n');
 
-    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `nammacivic-scorecard-${report.id}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    try {
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `nammacivic-scorecard-${report.id}.txt`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {
+          // Ignore revoke errors
+        }
+      }, 1500);
+    } catch {
+      // Ignore mobile download errors
+    }
   };
 
   return createPortal(

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useCivicStore } from '../context/CivicStoreContext';
 import { askCivicCopilot, buildLiveMapContext } from '../utils/civicCopilot';
+import { copyTextToClipboard } from '../utils/whatsappShare';
 
 const QUICK_PROMPTS = [
   'Analyze live map hotspots',
@@ -94,12 +95,10 @@ export default function CivicAICopilot({ isOpen, onClose }) {
   };
 
   const handleCopy = async (id, text) => {
-    try {
-      await navigator.clipboard.writeText(text);
+    const copied = await copyTextToClipboard(text);
+    if (copied) {
       setCopiedId(id);
       window.setTimeout(() => setCopiedId(null), 1800);
-    } catch {
-      // Ignore clipboard errors
     }
   };
 

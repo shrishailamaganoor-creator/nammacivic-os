@@ -148,10 +148,11 @@ export function buildEscalationNoticeDraft({
       ? `${lat.toFixed(5)}, ${lng.toFixed(5)}`
       : 'Bengaluru GPS Pin';
   const meta = CATEGORY_TRIAGE_DEFAULTS[category] || CATEGORY_TRIAGE_DEFAULTS.GARBAGE_BLACKSPOT;
+  const safeScoreText = (Number.isFinite(Number(severityScore)) ? Number(severityScore) : 7.5).toFixed(1);
 
   if (langMode === 'KN') {
     return [
-      `ವಿಷಯ: ತುರ್ತು ನಾಗರಿಕ ದೂರು — ${catLabel} (ತೀವ್ರತೆ ${severityScore.toFixed(1)}/10)`,
+      `ವಿಷಯ: ತುರ್ತು ನಾಗರಿಕ ದೂರು — ${catLabel} (ತೀವ್ರತೆ ${safeScoreText}/10)`,
       `ಗೆ, ವಾರ್ಡ್ ${wardNumber} (${ward}) ಸಹಾಯಕ ಕಾರ್ಯಪಾಲಕ ಎಂಜಿನಿಯರ್ / ಕೌನ್ಸಿಲರ್, BBMP`,
       `ಸ್ಥಳ: ${streetName} (${coordText})`,
       `AI ಪರಿಶೀಲನೆ: ${hazardExplanation}`,
@@ -160,7 +161,7 @@ export function buildEscalationNoticeDraft({
   }
 
   return [
-    `Subject: Urgent Civic Notice — ${catLabel} (Severity ${severityScore.toFixed(1)}/10)`,
+    `Subject: Urgent Civic Notice — ${catLabel} (Severity ${safeScoreText}/10)`,
     `To: Ward ${wardNumber} (${ward}) Nodal Officer & Area Councillor, BBMP / ${meta.agency}`,
     `Location: ${streetName} (${coordText})`,
     `AI Hazard Assessment: ${hazardExplanation}`,

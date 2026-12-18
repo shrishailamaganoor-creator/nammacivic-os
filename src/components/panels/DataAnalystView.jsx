@@ -21,17 +21,28 @@ import {
   WardSeriousnessChart,
   WasteDiversionDonutChart,
 } from '../CivicCharts';
+import { copyTextToClipboard } from '../../utils/whatsappShare';
 
 function downloadBlobFile(filename, content, mimeType = 'text/plain;charset=utf-8') {
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  try {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(() => {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        // Ignore revoke errors
+      }
+    }, 1500);
+  } catch {
+    // Ignore restricted download errors on WebViews
+  }
 }
 
 export default function DataAnalystView() {
@@ -63,12 +74,10 @@ export default function DataAnalystView() {
   const dossier = useMemo(() => buildExecutiveDossier(analytics), [analytics]);
 
   const handleCopy = async (text, key) => {
-    try {
-      await navigator.clipboard.writeText(text);
+    const copied = await copyTextToClipboard(text);
+    if (copied) {
       setCopiedKey(key);
       window.setTimeout(() => setCopiedKey(null), 2000);
-    } catch {
-      // Clipboard blocked
     }
   };
 

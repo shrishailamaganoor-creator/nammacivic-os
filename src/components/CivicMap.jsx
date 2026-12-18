@@ -47,6 +47,7 @@ import {
   getSpreadMarkerPositions,
 } from '../utils/spatial';
 import { tr } from '../utils/i18n';
+import { escapeHtmlText, safeToFixed } from '../utils/mobileSafe';
 
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -103,9 +104,10 @@ function createClusterDivIcon(cluster) {
   const isApproved = cluster.approved;
   const bg = isApproved ? '#059669' : '#D97706';
   const pulseClass = isApproved ? '' : 'civic-bin-pulse';
+  const safeCount = escapeHtmlText(cluster?.reportCount ?? 0);
   const label = isApproved
-    ? `BIN_APPROVED · ${cluster.reportCount}`
-    : `BIN_NEEDED · ${cluster.reportCount} PINS`;
+    ? `BIN_APPROVED · ${safeCount}`
+    : `BIN_NEEDED · ${safeCount} PINS`;
 
   return L.divIcon({
     className: 'civic-div-icon',
@@ -906,7 +908,7 @@ export default function CivicMap() {
                     {citizenDraftPin.streetName || 'Selected Map Spot'}
                   </div>
                   <div className="font-mono-data mt-1 text-[#52525B]">
-                    {citizenDraftPin.lat.toFixed(5)}, {citizenDraftPin.lng.toFixed(5)}
+                    {safeToFixed(citizenDraftPin.lat, 5)}, {safeToFixed(citizenDraftPin.lng, 5)}
                   </div>
                 </div>
               </Popup>
@@ -943,7 +945,7 @@ export default function CivicMap() {
                     {citizenDraftPin.streetName} · W{citizenDraftPin.wardNumber}
                   </div>
                   <div className="font-mono-data text-[10px] text-[#52525B]">
-                    {citizenDraftPin.lat.toFixed(4)}, {citizenDraftPin.lng.toFixed(4)}
+                    {safeToFixed(citizenDraftPin.lat, 4)}, {safeToFixed(citizenDraftPin.lng, 4)}
                   </div>
                 </div>
               </div>

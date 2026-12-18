@@ -1851,7 +1851,7 @@ export default function CitizenPortal() {
               <div className="text-xs text-[#5F6368]">
                 Active Ward Rate:{' '}
                 <span className="font-mono-data font-semibold text-[#202124]">
-                  ₹{activeWard.statutoryMonthlyFeeInr}/mo
+                  ₹{activeWard?.statutoryMonthlyFeeInr || activePreset.residentialFeeInr}/mo
                 </span>
                 . Unreceipted extra cash demands are illegal.
               </div>

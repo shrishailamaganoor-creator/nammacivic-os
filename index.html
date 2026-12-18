@@ -7,17 +7,15 @@
     <title>NammaCivic OS — BBMP & BSWML Civic Governance</title>
     <style>
       html, body { background: #f4f7fb; margin: 0; padding: 0; }
-      #root:empty {
-        min-height: 100vh;
-        min-height: 100dvh;
-        background: #f4f7fb;
+      #root:empty { min-height: 100vh; background: #f4f7fb; }
+      @supports (min-height: 100dvh) {
+        #root:empty { min-height: 100dvh; }
       }
       #nc-fatal-error-overlay {
         position: fixed;
         inset: 0;
         z-index: 2147483647;
         min-height: 100vh;
-        min-height: 100dvh;
         background: #111827;
         color: #f9fafb;
         font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -26,12 +24,42 @@
         display: none;
         box-sizing: border-box;
       }
+      @supports (min-height: 100dvh) {
+        #nc-fatal-error-overlay { min-height: 100dvh; }
+      }
       #nc-fatal-error-overlay.visible {
         display: block;
       }
     </style>
     <script>
       (function () {
+        // Minimal ES2022/ES2021 runtime polyfills for older iOS Safari / Android WebViews
+        try {
+          if (typeof Object.hasOwn !== 'function') {
+            Object.hasOwn = function (obj, prop) {
+              return obj != null && Object.prototype.hasOwnProperty.call(Object(obj), prop);
+            };
+          }
+          if (typeof Array.prototype.at !== 'function') {
+            Array.prototype.at = function (n) {
+              var i = Math.trunc(Number(n)) || 0;
+              if (i < 0) i += this.length;
+              return i < 0 || i >= this.length ? undefined : this[i];
+            };
+          }
+          if (typeof String.prototype.replaceAll !== 'function') {
+            String.prototype.replaceAll = function (search, replace) {
+              if (search instanceof RegExp) {
+                if (!search.global) {
+                  throw new TypeError('replaceAll must be called with a global RegExp');
+                }
+                return this.replace(search, replace);
+              }
+              return this.split(String(search)).join(replace);
+            };
+          }
+        } catch (_) {}
+
         var capturedErrors = [];
         var mountTimer = null;
         var hasMounted = false;
@@ -138,10 +166,21 @@
         window.__ncCapturedErrors = capturedErrors;
         window.__ncShowFatalOverlay = showFatalOverlay;
         window.__ncMarkMounted = function () {
-          hasMounted = true;
-          if (mountTimer) {
-            clearTimeout(mountTimer);
-            mountTimer = null;
+          try {
+            var rootEl = document.getElementById('root');
+            if (!rootEl || rootEl.children.length === 0) return false;
+            hasMounted = true;
+            if (mountTimer) {
+              clearTimeout(mountTimer);
+              mountTimer = null;
+            }
+            if (capturedErrors.length === 0) {
+              var overlay = document.getElementById('nc-fatal-error-overlay');
+              if (overlay) overlay.classList.remove('visible');
+            }
+            return true;
+          } catch (_) {
+            return false;
           }
         };
 
@@ -156,6 +195,26 @@
           });
           return false;
         };
+
+        // Capture resource load errors (<script type="module"> / <link rel="stylesheet">)
+        window.addEventListener(
+          'error',
+          function (event) {
+            var target = event && event.target;
+            if (!target || target === window) return;
+            var tagName = target.tagName && String(target.tagName).toUpperCase();
+            if (tagName === 'SCRIPT' || tagName === 'LINK') {
+              var srcUrl = target.src || target.href || window.location.href;
+              showFatalOverlay(
+                'resource-load-error',
+                'Failed to load critical asset (' + tagName + '): ' + srcUrl,
+                'Tag: ' + tagName + '\nURL: ' + srcUrl + '\nPage: ' + window.location.href,
+                { filename: srcUrl, lineno: 0, colno: 0 },
+              );
+            }
+          },
+          true,
+        );
 
         window.addEventListener('unhandledrejection', function (event) {
           var reason = event && event.reason;

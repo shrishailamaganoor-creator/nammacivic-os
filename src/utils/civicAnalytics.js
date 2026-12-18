@@ -59,6 +59,7 @@ export function computeMunicipalAnalytics({
   let bwgRejectedKg = 0;
 
   for (const log of bwgLogs) {
+    if (!log || typeof log !== 'object') continue;
     const totalLogKg =
       (Number(log.wetKg) || 0) +
       (Number(log.dryKg) || 0) +
@@ -170,6 +171,7 @@ export function computeMunicipalAnalytics({
 
   // Real 7-day daily activity using shared local date helper
   const dailySeries = [];
+  const WEEKDAYS_FALLBACK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const today = new Date();
   for (let offset = 6; offset >= 0; offset -= 1) {
     const d = new Date(
@@ -178,7 +180,12 @@ export function computeMunicipalAnalytics({
       today.getDate() - offset,
     );
     const key = getLocalDateKey(d);
-    const dayLabel = d.toLocaleDateString('en-IN', { weekday: 'short' });
+    let dayLabel = WEEKDAYS_FALLBACK[d.getDay()] || 'Day';
+    try {
+      dayLabel = d.toLocaleDateString('en-IN', { weekday: 'short' });
+    } catch {
+      // Fallback on stripped OEM WebViews
+    }
     const reported = reports.filter(
       (r) => getLocalDateKey(r.timestamp || r.createdAt) === key,
     ).length;

@@ -21,9 +21,7 @@ body,
   width: 100%;
   max-width: 100%;
   min-height: 100vh;
-  min-height: 100dvh;
   overflow-x: hidden;
-  overflow-x: clip;
   background-color: var(--bg-canvas);
   color: var(--ink-primary);
   font-family:
@@ -38,17 +36,56 @@ body,
     sans-serif;
 }
 
+@supports (min-height: 100dvh) {
+  html,
+  body,
+  #root {
+    min-height: 100dvh;
+  }
+}
+
+@supports (overflow-x: clip) {
+  html,
+  body,
+  #root {
+    overflow-x: clip;
+  }
+}
+
+.civic-screen-h {
+  min-height: 100vh;
+  height: 100vh;
+}
+
+@supports (height: 100dvh) {
+  .civic-screen-h {
+    min-height: 100dvh;
+    height: 100dvh;
+  }
+}
+
 .civic-map-box {
   height: 360px;
-  height: max(360px, calc(100dvh - 118px));
   min-height: 360px;
+}
+
+@supports (height: 100dvh) {
+  .civic-map-box {
+    height: max(360px, calc(100dvh - 118px));
+  }
 }
 
 @media (min-width: 1024px) {
   .civic-map-box {
     height: 100vh;
-    height: 100dvh;
-    min-height: 100dvh;
+    min-height: 100vh;
+  }
+
+  @supports (height: 100dvh) {
+    .civic-map-box {
+      height: 100dvh;
+      min-height: 100dvh;
+    }
   }
 }
 

@@ -29,6 +29,8 @@ import GovtCommandView from './components/panels/GovtCommandView';
 import PublicAuditView from './components/panels/PublicAuditView';
 import { CivicStoreProvider, useCivicStore } from './context/CivicStoreContext';
 import { tr } from './utils/i18n';
+import { clearAllMobileStorage } from './utils/mobileSafe';
+import { copyTextToClipboard } from './utils/whatsappShare';
 
 class ErrorBoundary extends Component {
   constructor(props) {
@@ -49,22 +51,36 @@ class ErrorBoundary extends Component {
       return (
         <div
           role="alert"
-          className="rounded-2xl border border-slate-700 bg-[#0F172A] p-5 text-white shadow-lg"
+          className="flex min-h-[320px] items-center justify-center rounded-2xl border border-rose-200 bg-white p-5 text-[#0F172A] shadow-lg"
         >
-          <div className="flex items-center gap-2 text-sm font-semibold text-rose-300">
-            <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>View recovered from an error</span>
+          <div className="w-full max-w-md space-y-3">
+            <div className="flex items-center gap-2 text-sm font-semibold text-[#B91C1C]">
+              <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>View recovered from an error</span>
+            </div>
+            <p className="font-mono text-xs leading-relaxed break-words text-[#334155]">
+              {this.state.error?.message || 'Unexpected error.'}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => this.setState({ hasError: false, error: null })}
+                className="inline-flex min-h-[40px] items-center justify-center rounded-full bg-[#1A73E8] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1557B0]"
+              >
+                Reload View
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  clearAllMobileStorage();
+                  window.location.reload();
+                }}
+                className="inline-flex min-h-[40px] items-center justify-center rounded-full border border-[#CBD5E1] bg-white px-4 py-2 text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC]"
+              >
+                Reset Storage &amp; Reload
+              </button>
+            </div>
           </div>
-          <p className="mt-2 font-mono text-xs leading-relaxed text-slate-300 break-words">
-            {this.state.error?.message || 'Unexpected error.'}
-          </p>
-          <button
-            type="button"
-            onClick={() => this.setState({ hasError: false, error: null })}
-            className="mt-4 inline-flex min-h-[40px] items-center justify-center rounded-full bg-[#1A73E8] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1557B0]"
-          >
-            Reload View
-          </button>
         </div>
       );
     }
@@ -211,12 +227,10 @@ function WorkspaceShell() {
 
   const handleShareSnapshot = async () => {
     const summary = `NammaCivic OS · ${telemetrySummary.openReports} Open · ${telemetrySummary.resolvedReports} Resolved · ${telemetrySummary.vehiclesRequired} Vehicles · ${telemetrySummary.binsPinned} Bins`;
-    try {
-      await navigator.clipboard.writeText(summary);
+    const copied = await copyTextToClipboard(summary);
+    if (copied) {
       setShareCopied(true);
       window.setTimeout(() => setShareCopied(false), 2000);
-    } catch {
-      // Ignore clipboard error
     }
   };
 
@@ -248,9 +262,9 @@ function WorkspaceShell() {
           ];
 
   return (
-    <div className="relative min-h-[100dvh] h-[100dvh] w-full overflow-hidden bg-[#F4F7FB] text-[#202124] lg:bg-[#F1F3F4]">
+    <div className="civic-screen-h relative w-full overflow-hidden bg-[#F4F7FB] text-[#202124] lg:bg-[#F1F3F4]">
       <main
-        className={`fixed top-[56px] right-0 bottom-[62px] left-0 min-h-[320px] lg:inset-0 lg:block lg:min-h-[100dvh] lg:h-[100dvh] lg:w-full ${
+        className={`fixed top-[56px] right-0 bottom-[62px] left-0 min-h-[360px] lg:inset-0 lg:block lg:min-h-[100vh] lg:w-full ${
           mobileView === 'MAP'
             ? 'pointer-events-auto visible z-0 opacity-100'
             : 'pointer-events-none invisible z-0 opacity-0 lg:pointer-events-auto lg:visible lg:opacity-100'
@@ -452,16 +466,24 @@ function WorkspaceShell() {
         })}
       </nav>
 
-      <LoginModal />
-      <CouncillorMailModal />
-      <CivicAICopilot
-        isOpen={isCopilotOpen}
-        onClose={() => setIsCopilotOpen(false)}
-      />
-      <PhoneQrModal
-        isOpen={isPhoneQrOpen}
-        onClose={() => setIsPhoneQrOpen(false)}
-      />
+      <ErrorBoundary>
+        <LoginModal />
+      </ErrorBoundary>
+      <ErrorBoundary>
+        <CouncillorMailModal />
+      </ErrorBoundary>
+      <ErrorBoundary>
+        <CivicAICopilot
+          isOpen={isCopilotOpen}
+          onClose={() => setIsCopilotOpen(false)}
+        />
+      </ErrorBoundary>
+      <ErrorBoundary>
+        <PhoneQrModal
+          isOpen={isPhoneQrOpen}
+          onClose={() => setIsPhoneQrOpen(false)}
+        />
+      </ErrorBoundary>
       <UndoToast />
     </div>
   );

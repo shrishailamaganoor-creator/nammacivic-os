@@ -3,20 +3,28 @@ import { formatCoordsDisplay } from './liveLocation';
 import { getSafeDpr, safeRandomHex } from './mobileSafe';
 
 export function formatIstDateTime(date = new Date()) {
-  const day = new Intl.DateTimeFormat('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'Asia/Kolkata',
-  }).format(date);
-  const time = new Intl.DateTimeFormat('en-IN', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-    timeZone: 'Asia/Kolkata',
-  }).format(date);
-  return `${day}, ${time} IST`;
+  const validDate = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
+  try {
+    const day = new Intl.DateTimeFormat('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'Asia/Kolkata',
+    }).format(validDate);
+    const time = new Intl.DateTimeFormat('en-IN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+      timeZone: 'Asia/Kolkata',
+    }).format(validDate);
+    return `${day}, ${time} IST`;
+  } catch {
+    const ist = new Date(validDate.getTime() + 330 * 60000);
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${pad(ist.getUTCDate())} ${months[ist.getUTCMonth()]} ${ist.getUTCFullYear()}, ${pad(ist.getUTCHours())}:${pad(ist.getUTCMinutes())}:${pad(ist.getUTCSeconds())} IST`;
+  }
 }
 
 export function generateEvidenceId(wardNumber) {
@@ -462,6 +470,10 @@ export async function loadImageFromFile(file) {
     }
   }
 
+  if (Number(file.size || 0) > 12 * 1024 * 1024) {
+    throw new Error('Image exceeds 12MB mobile memory limit — use camera shutter or a smaller photo');
+  }
+
   const dataUrl = await new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
@@ -715,7 +727,7 @@ export function createDashcamSnapshotUri({
       }
       <text x="16" y="24" fill="#F3F4F6" font-size="9" font-weight="700" font-family="monospace">${vehicleId} · 360° EDGE CAM</text>
       <text x="344" y="24" fill="${accent}" font-size="8" font-weight="700" font-family="monospace" text-anchor="end">${flag}</text>
-      <text x="16" y="146" fill="#9CA3AF" font-size="8" font-family="monospace">${lat.toFixed(4)}, ${lng.toFixed(4)} · ${timestampLabel || 'LIVE'}</text>
+      <text x="16" y="146" fill="#9CA3AF" font-size="8" font-family="monospace">${Number(lat || 12.9716).toFixed(4)}, ${Number(lng || 77.6412).toFixed(4)} · ${timestampLabel || 'LIVE'}</text>
       <text x="344" y="146" fill="#10B981" font-size="8" font-family="monospace" text-anchor="end">DPDP BLURRED</text>
     </svg>
   `.trim();
